@@ -10,7 +10,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap, to_rgb
-from matplotlib.patches import Ellipse, FancyArrowPatch, Polygon, Rectangle
+from matplotlib.patches import ConnectionPatch, Ellipse, FancyArrowPatch, Polygon, Rectangle
 import numpy as np
 import torch
 
@@ -96,63 +96,141 @@ def letter(ax, s, x, y):
 # =========================================================================
 # ROW 1, PANEL (a): 16-layer SiN volumetric lens to scale
 # =========================================================================
-def draw_panel_a(fig, canvas, W, Hfig):
-    letter(canvas, "a", 0.04, 5.96)
-    ax = fig.add_axes([0.42 / W, 4.30 / Hfig, 1.94 / W, 1.56 / Hfig])
+NV = 18          # voxels per side of the zoom (0.36 um, 6 x 6 coarse cells)
+VOX = 0.02
 
+
+def lens_slice():
     T = json.loads((FIGDATA / "lens_table.json").read_text(encoding="utf-8"))
     L16 = next(r for r in T if r["case"] == "D10, H 1.92" and r["layers"] == 16 and r["arm"] == "learned")
     q = torch.load(ROOT / "runs_pod" / L16["path"] / "design.pt", map_location="cpu", weights_only=False)["quarter_binary"][0].numpy()
     full = np.concatenate([q[:, :, ::-1], q], 2)
     full = np.concatenate([full[:, ::-1], full], 1)
     n = full.shape[-1]
-    ext = n * 0.02 / 2.0
-    sl = full[:, n // 2].astype(float)
+    return full[:, n // 2].astype(float), n, L16["f"]
 
-    H_stack, clad, f_len = 1.92, 0.60, L16["f"]
+
+def pick_patch(sl, n):
+    """18 x 18 window on the 3-voxel lattice, right half of the lens, with the most partly filled 60 nm cells."""
+    best = None
+    for z0 in range(0, sl.shape[0] - NV + 1, 3):
+        for x0 in range(n // 2 + 60, n // 2 + 230, 3):
+            p = sl[z0:z0 + NV, x0:x0 + NV]
+            fr = p.reshape(6, 3, 6, 3).mean((1, 3))
+            score = ((fr > 0.05) & (fr < 0.95)).sum() + 0.01 * p.mean()
+            if best is None or score > best[0]:
+                best = (score, z0, x0)
+    return best[1], best[2]
+
+
+def draw_lens(fig, W, Hfig, sl, n, f_len, rect):
+    ax = fig.add_axes(rect)
+    ext = n * VOX / 2.0
+    H_stack, clad = 1.92, 0.60
     top = H_stack + clad
     fz = top + f_len
-
     ax.set_xlim(-6.15, 6.15)
     ax.set_ylim(-1.05, fz + 0.95)
     ax.axhspan(-1.05, top, color=BG, lw=0, zorder=0)
     ax.plot([-6.15, 6.15], [top, top], "-", color=LIGHT, lw=0.4, zorder=0.5)
-    ax.imshow(
-        np.ma.masked_equal(sl, 0),
-        cmap=ListedColormap([BLUE]),
-        origin="lower",
-        extent=(-ext, ext, 0, H_stack),
-        aspect="auto",
-        zorder=1,
-        vmin=0,
-        vmax=1,
-        interpolation="nearest",
-    )
-
+    ax.imshow(np.ma.masked_equal(sl, 0), cmap=ListedColormap([BLUE]), origin="lower",
+              extent=(-ext, ext, 0, H_stack), aspect="auto", zorder=1, vmin=0, vmax=1, interpolation="nearest")
     for x0 in (-5.0, -2.8, 0.0, 2.8, 5.0):
         ax.plot([x0, x0], [-1.0, 0.0], color=RED, lw=0.55, zorder=2)
         ax.plot([x0, 0.0], [top, fz], color=RED, lw=0.55, zorder=2)
     ax.plot(0.0, fz, "o", color=RED, ms=2.4, zorder=3)
-
     ax.annotate("", xy=(-5.0, -0.36), xytext=(5.0, -0.36),
                 arrowprops=dict(arrowstyle="<|-|>", mutation_scale=4.2, lw=0.5, color=K, shrinkA=0, shrinkB=0))
     ax.text(0.0, -0.50, r"$D = 10\,\mu\mathrm{m}$", fontsize=FONT - 0.7, ha="center", va="top",
             bbox=dict(fc=BG, ec="none", pad=0.3), color=K)
-    ax.annotate("", xy=(5.42, 0.0), xytext=(5.42, H_stack),
-                arrowprops=dict(arrowstyle="<|-|>", mutation_scale=3.8, lw=0.45, color=K, shrinkA=0, shrinkB=0))
-    ax.text(5.60, H_stack / 2, r"$H$", fontsize=FONT - 0.4, ha="left", va="center", color=K)
-
-    ax.text(-5.88, top - 0.32, r"$\mathrm{SiO}_2$", fontsize=FONT - 0.7, va="center", ha="left", color=K)
-    ax.text(-5.88, top + 0.48, "air", fontsize=FONT - 0.7, va="center", ha="left", color=K)
-    ax.text(0.45, fz + 0.05, "focus", fontsize=FONT - 0.6, va="center", ha="left", color=K)
-    ax.text(2.90, top + 2.75, r"$f = 5.1\,\mu\mathrm{m}$" + "\nNA 0.7",
-            fontsize=FONT - 0.7, va="center", ha="left", color=K, linespacing=1.15)
-
+    ax.text(-5.88, top - 0.32, r"$\mathrm{SiO}_2$", fontsize=FONT - 0.7, va="center", ha="left")
+    ax.text(-5.88, top + 0.48, "air", fontsize=FONT - 0.7, va="center", ha="left")
+    ax.text(0.45, fz + 0.05, "focus", fontsize=FONT - 0.6, va="center", ha="left")
+    ax.text(-5.88, fz + 0.35, r"$f = 5.1\,\mu\mathrm{m}$" + "\nNA 0.7", fontsize=FONT - 0.9, va="top", ha="left", linespacing=1.15)
     ax.set_xlabel(r"$x$ ($\mu\mathrm{m}$)", labelpad=1.5)
     ax.set_ylabel(r"$z$ ($\mu\mathrm{m}$)", labelpad=1.5)
-    ax.set_xticks([-5, -2.5, 0, 2.5, 5])
+    ax.set_xticks([-5, 0, 5])
     ax.set_yticks([0, 2, 4, 6, 8])
     frame(ax)
+    return ax, ext
+
+
+def voxels(cv, p, x, y, s, alpha=1.0, fine=True):
+    c = s / NV
+    for i in range(NV):
+        for j in range(NV):
+            if p[i, j] > 0.5:
+                cv.add_patch(Rectangle((x + j * c, y + i * c), c, c, fc=BLUE, ec="none", alpha=alpha, zorder=3))
+    if fine:
+        for k in range(NV + 1):
+            cv.plot([x + k * c, x + k * c], [y, y + s], color="white" if alpha == 1 else LIGHT, lw=0.25, zorder=4)
+            cv.plot([x, x + s], [y + k * c, y + k * c], color="white" if alpha == 1 else LIGHT, lw=0.25, zorder=4)
+
+
+def coarse_lines(cv, x, y, s, lw=0.9, color=K):
+    c = s / 6
+    for k in range(7):
+        cv.plot([x + k * c, x + k * c], [y, y + s], color=color, lw=lw, zorder=5)
+        cv.plot([x, x + s], [y + k * c, y + k * c], color=color, lw=lw, zorder=5)
+
+
+def zoom_links(fig, ax, cv, px, pz, x, y, s):
+    """Marker box on the lens and two links to the zoom square."""
+    w = NV * VOX
+    ax.add_patch(Rectangle((px, pz), w, w, fc="none", ec=K, lw=0.6, zorder=6))
+    for (a, b) in (((px, pz + w), (x, y + s)), ((px, pz), (x, y))):
+        fig.add_artist(ConnectionPatch(a, b, coordsA="data", coordsB="data", axesA=ax, axesB=cv,
+                                       color=GREY_MID, lw=0.45, zorder=1))
+
+
+def dim(cv, x0, x1, y, label, above=True):
+    cv.annotate("", xy=(x0, y), xytext=(x1, y),
+                arrowprops=dict(arrowstyle="|-|", mutation_scale=1.6, lw=0.45, color=K, shrinkA=0, shrinkB=0))
+    cv.text((x0 + x1) / 2, y + (0.025 if above else -0.025), label, ha="center", va="bottom" if above else "top",
+            fontsize=FONT - 1.2)
+
+
+def tensor_glyphs(cv, p, x, y, s):
+    """Each 60 nm cell: shade by its SiN fraction and an ellipse along the interfaces inside it."""
+    c = s / 6
+    gz, gx = np.gradient(np.pad(p, 1, mode="edge"))
+    gz, gx = gz[1:-1, 1:-1], gx[1:-1, 1:-1]
+    for i in range(6):
+        for j in range(6):
+            b = p[3 * i:3 * i + 3, 3 * j:3 * j + 3]
+            f = b.mean()
+            cv.add_patch(Rectangle((x + j * c, y + i * c), c, c, fc=mix(BLUE, 1 - 0.75 * f), ec="none", zorder=3))
+            G = np.array([[(gx[3*i:3*i+3, 3*j:3*j+3] ** 2).sum(), (gx * gz)[3*i:3*i+3, 3*j:3*j+3].sum()],
+                          [(gx * gz)[3*i:3*i+3, 3*j:3*j+3].sum(), (gz[3*i:3*i+3, 3*j:3*j+3] ** 2).sum()]])
+            ev, V = np.linalg.eigh(G)
+            an = 0.0 if ev[1] < 1e-9 else min(1.0, (ev[1] - ev[0]) / (ev[1] + 1e-9))
+            nrm = V[:, 1]
+            ang = np.degrees(np.arctan2(nrm[1], nrm[0])) + 90.0   # long axis along the interface
+            r = 0.36 * c
+            cv.add_patch(Ellipse((x + (j + 0.5) * c, y + (i + 0.5) * c), 2 * r, 2 * r * (1 - 0.55 * an), angle=ang,
+                                 fc="none", ec=TEAL, lw=0.55, zorder=6))
+
+
+def draw_panel_a(fig, cv, W, Hfig):
+    """16-layer lens to scale, and one patch of it on the 20 nm grid and on the 60 nm grid with a tensor per cell."""
+    letter(cv, "a", 0.04, 5.96)
+    sl, n, f_len = lens_slice()
+    z0, x0 = pick_patch(sl, n)
+    ax, ext = draw_lens(fig, W, Hfig, sl, n, f_len, [0.36 / W, 4.30 / Hfig, 1.12 / W, 1.56 / Hfig])
+    p = sl[z0:z0 + NV, x0:x0 + NV]
+    x, s = 1.80, 0.56
+    yt, yb = 5.22, 4.50
+    voxels(cv, p, x, yt, s)
+    cv.add_patch(Rectangle((x, yt), s, s, fc="none", ec=K, lw=0.6, zorder=6))
+    tensor_glyphs(cv, p, x, yb, s)
+    coarse_lines(cv, x, yb, s, lw=0.6)
+    zoom_links(fig, ax, cv, -ext + x0 * VOX, z0 * VOX, x, yt, s)
+    cv.text(x + s / 2, yt + s + 0.03, "20 nm grid", ha="center", va="bottom", fontsize=FONT - 1.0)
+    arrow(cv, (x + s / 2, yt - 0.02), (x + s / 2, yb + s + 0.02), color=TEAL, lw=0.7, scale=4.5)
+    cv.text(x + s / 2 + 0.05, (yt + yb + s) / 2, "3× coarser", ha="left", va="center", fontsize=FONT - 1.0,
+            color=TEAL, fontweight="bold")
+    cv.text(x + s / 2, yb - 0.04, "60 nm grid, " + r"$T_o$" + " per cell\n27× fewer cells", ha="center", va="top",
+            fontsize=FONT - 1.0, linespacing=1.15)
 
 
 # =========================================================================
