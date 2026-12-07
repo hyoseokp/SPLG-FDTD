@@ -35,7 +35,8 @@ LIGHT = "#C5C8CE"
 BG = "#EEF1F4"
 K = "black"
 LW = 0.6
-DY = 1.90          # height added for the two-row panel d; rows a-c and the CNN row move up by DY
+LF = 0.36          # height of the time axis under the leapfrog loop
+DY = 2.20 + LF     # height added for the two-row panel d; rows a-c and the CNN row move up by DY
 FONT = 7.4
 
 plt.rcParams.update({
@@ -375,9 +376,9 @@ def draw_panel_d(canvas):
     # -----------------------------------------------------------------
     # STAGE 1 (LEFT): 3D CNN CLOSURE (x: 0.12 .. 3.88)
     # -----------------------------------------------------------------
-    canvas.text(2.00, 3.94, "3D CNN closure (once per run)",
+    canvas.text(2.00, 3.94, "3D CNN closure (once per run; trained offline)",
                 ha="center", va="top", fontsize=FONT - 0.15, fontweight="bold", color=K)
-    box(canvas, 0.12, 2.22, 3.76, 1.56, fc="white", ec=LIGHT, lw=0.6, ls="--", z=1)
+    box(canvas, 0.12, 2.22, 3.76, 1.56, fc="white", ec=BLUE, lw=0.9, z=1)
 
     # 1a. 9x9 20 nm voxels
     vx0, vy0, vsz = 0.21, 2.62, 0.80
@@ -508,109 +509,282 @@ def draw_panel_d(canvas):
     canvas.text(rx + rw / 2, ry + 0.07, r"51 $\lambda$", ha="center", va="bottom", fontsize=FONT - 0.6, color=GREY, zorder=5)
 
     ya = sy
-    arrow(canvas, (rx - 0.02, ya), (3.90, ya), color=BLUE, lw=0.95, scale=5.5)
+    elbow(canvas, [(rx - 0.02, ya), (3.98, ya), (3.98, 2.31), (0.975, 2.31), (0.975, 2.605)], color=RED, lw=0.95, scale=5.5, r=0.10)
+    canvas.text(2.45, 2.33, "to the voxels, through the fixed network", ha="center", va="bottom",
+                fontsize=FONT - 1.0, color=RED, zorder=7)
     canvas.text((rx + 3.90) / 2, ya + 0.06, "exact discrete adjoint\n(reverse reconstruction)", ha="center", va="bottom",
-                fontsize=FONT - 0.5, color=BLUE, linespacing=1.15)
+                fontsize=FONT - 0.5, color=RED, linespacing=1.15)
     canvas.text((rx + 3.90) / 2, ya - 0.06, r"$\Rightarrow\ \partial J/\partial\rho$", ha="center", va="top",
-                fontsize=FONT - 0.2, color=BLUE)
+                fontsize=FONT - 0.2, color=RED)
     return dict(tens_x=ex0 + esz / 2, cnn_bottom=2.22, J_x=rx + rw / 2, J_bottom=ry)
 
 
 def draw_panel_d_leapfrog(g, d):
-    """Bottom row of panel d on the global canvas: the leapfrog loop e -> Ce -> h -> C^T h - Mj -> e,
-    with the learned metric, the poles, the incidence matrix and the fixed stencil drawn between its nodes."""
-    tx, cb, jx, jb = d["tens_x"], d["cnn_bottom"] + DY, d["J_x"], d["J_bottom"] + DY
-    bx, by, bw, bh = 0.12, 1.90, 6.82, 1.92
+    """Bottom row of panel d: one leapfrog step as fields on a small Yee patch, arranged as a 2 x 2 loop,
+    e on edges -> C e (circulation per face) -> h on faces -> C^T h - M j (flux through the dual faces pierced by the edges),
+    and the learned Hodge K on the left side that closes the loop to e^{n+1}."""
+    tx, cb, jx, jb = d["tens_x"], d["cnn_bottom"] + DY - LF, d["J_x"], d["J_bottom"] + DY - LF
+    bx, by, bw, bh = 0.12, 1.90 - LF, 5.66, 2.22 + LF
     box(g, bx, by, bw, bh, fc="white", ec=K, lw=0.75, z=1)
-    g.text(4.80, by + bh + 0.20, "60 nm Hodge leapfrog (1,547 time steps, fused CUDA)", ha="center", va="top",
+    g.text(bx + bw, by + bh + 0.20, "60 nm Hodge leapfrog (1,547 time steps, fused CUDA)", ha="right", va="top",
            fontsize=FONT - 0.1, fontweight="bold", color=K)
 
-    nw, nh = 1.30, 0.36
-    xl, xr = 0.62, 4.75
-    yt, yb = 3.22, 2.08
-    fs = FONT + 0.3
+    # fields of one step on a 2 x 2 patch (x: i, y: j), from a smooth analytic E
+    n = 2
+    fx = lambda u: np.sin(np.pi * (u + 0.2) / n)
+    fy = lambda u: np.sin(np.pi * (u + 0.35) / n)
+    Ex = np.array([[-fx(j) * 0.9 for j in range(n + 1)] for i in range(n)])         # edge (i+1/2, j)
+    Ey = np.array([[fy(i) * 1.0 for j in range(n)] for i in range(n + 1)])          # edge (i, j+1/2)
+    Ce = np.array([[Ex[i, j] + Ey[i + 1, j] - Ex[i, j + 1] - Ey[i, j] for j in range(n)] for i in range(n)])
+    pad = np.pad(Ce, 1, mode="edge")
+    Hf = -(0.6 * Ce + 0.4 * (pad[:-2, 1:-1] + pad[2:, 1:-1] + pad[1:-1, :-2] + pad[1:-1, 2:]) / 4)   # nonlocal N0
+    hp = np.pad(Hf, 1)
+    CtHx = np.array([[hp[i + 1, j + 1] - hp[i + 1, j] for j in range(n + 1)] for i in range(n)])
+    CtHy = np.array([[-(hp[i + 1, j + 1] - hp[i, j + 1]) for j in range(n)] for i in range(n + 1)])
 
-    def node(x, y, text, fc, ec, lw):
-        box(g, x, y, nw, nh, fc=fc, ec=ec, lw=lw, z=3)
-        g.text(x + nw / 2, y + nh / 2, text, ha="center", va="center", fontsize=fs, color=K, zorder=5)
+    # 2 x 2 layout, clockwise: e (top left) -> Ce (top right) -> h (bottom right) -> C^T h - Mj (bottom left)
+    P = 0.66
+    xL, xR = 2.30, 4.10
+    yB, yT = 2.06, 3.36
+    pos = [(xL, yT), (xR, yT), (xR, yB), (xL, yB)]
 
-    node(xl, yt, r"$\mathbf{e}$ (edges)", BLUE_PALE, BLUE, 0.9)
-    node(xr, yt, r"$C\mathbf{e}$", "#F6F6F4", GREY, 0.7)
-    node(xr, yb, r"$\mathbf{h}$ (faces)", RED_PALE, RED, 0.9)
-    node(xl, yb, r"$C^\top\mathbf{h}-M\mathbf{j}$", "#F6F6F4", GREY, 0.7)
+    # oblique view of the patch: x to the right, y into the page, z up (all in cells)
+    ob_a, ob_b = 0.45, 0.60
+    cc = 0.30
 
-    def mini(x, y, sz, A, cmap, vmin, vmax):
-        g.imshow(A, extent=(x, x + sz, y, y + sz), cmap=cmap, vmin=vmin, vmax=vmax,
-                 interpolation="nearest", aspect="auto", zorder=4)
-        box(g, x, y, sz, sz, fc="none", ec=GREY_MID, lw=0.4, z=5)
+    def origin(x0, y0):
+        return x0 + P / 2 - n * cc * (1 + ob_a) / 2, y0 + P / 2 - n * cc * ob_b / 2
 
-    # top edge: exact C, with a signed incidence matrix
-    arrow(g, (xl + nw + 0.02, yt + nh / 2), (xr - 0.02, yt + nh / 2), color=K, lw=0.85, scale=5.6)
-    g.text(2.55, yt + nh / 2 + 0.05, r"exact $C$", ha="center", va="bottom", fontsize=FONT - 0.2, color=K)
+    def pr(o, x, y, z=0.0):
+        return (o[0] + cc * (x + ob_a * y), o[1] + cc * (ob_b * y + z))
+
+    def grid(x0, y0):
+        o = origin(x0, y0)
+        g.add_patch(Polygon([pr(o, 0, 0), pr(o, n, 0), pr(o, n, n), pr(o, 0, n)], closed=True, fc="#F1F1EE",
+                            ec=GREY_MID, lw=0.5, alpha=0.6, zorder=3.5))
+        for k in range(1, n):
+            g.plot(*zip(pr(o, k, 0), pr(o, k, n)), "-", color=LIGHT, lw=0.4, zorder=3.6)
+            g.plot(*zip(pr(o, 0, k), pr(o, n, k)), "-", color=LIGHT, lw=0.4, zorder=3.6)
+        for a in range(n + 1):
+            for b in range(n + 1):
+                g.plot(*pr(o, a, b), "o", color=GREY_MID, ms=1.1, zorder=3.7)
+        return o
+
+    def edge_arrows(x0, y0, AX, AY, col, scl):
+        o = grid(x0, y0)
+        L = 0.80 / scl
+        for i in range(n):
+            for j in range(n + 1):
+                v = AX[i, j] * L
+                if abs(v) > 0.02:
+                    arrow(g, pr(o, i + 0.5 - v / 2, j), pr(o, i + 0.5 + v / 2, j), color=col, lw=0.9, scale=3.6, z=6)
+        for i in range(n + 1):
+            for j in range(n):
+                v = AY[i, j] * L
+                if abs(v) > 0.02:
+                    arrow(g, pr(o, i, j + 0.5 - v / 2), pr(o, i, j + 0.5 + v / 2), color=col, lw=0.9, scale=3.6, z=6)
+
+    def head(p, q, col, z, alpha=1.0, L=0.036, Wd=0.016):
+        """Filled arrowhead with its tip at q, pointing along p -> q."""
+        p, q = np.asarray(p), np.asarray(q)
+        d = (q - p) / np.linalg.norm(q - p)
+        nn = np.array([-d[1], d[0]])
+        g.add_patch(Polygon([q, q - L * d + Wd * nn, q - L * d - Wd * nn], closed=True, fc=col, ec="none",
+                            alpha=alpha, zorder=z))
+
+    def pdir(v):
+        """Screen image of a 3D direction (cells)."""
+        return cc * np.array([v[0] + ob_a * v[1], ob_b * v[1] + v[2]])
+
+    def ring(o, X, col, lw, L=0.15, Wd=0.065):
+        """3D curve X (cells, N x 3). The part below the grid plane is drawn behind it; the arrowhead is a cone
+        along the 3D tangent at the end, drawn as its projected silhouette."""
+        X = np.asarray(X, float)
+        pts = np.array([pr(o, *x) for x in X])
+        below = X[:, 2] < -1e-9
+        k0 = 0
+        for k in range(1, len(pts) + 1):
+            if k == len(pts) or below[k] != below[k0]:
+                seg = pts[k0:min(k + 1, len(pts))]
+                al, zo = (0.95, 3.4) if below[k0] else (1.0, 6)
+                g.plot(seg[:, 0], seg[:, 1], "-", color=col, lw=lw, alpha=al, zorder=zo, solid_capstyle="round")
+                k0 = k
+        T = X[-1] - X[-2]
+        T = T / np.linalg.norm(T)
+        u1 = np.cross(T, [0.0, 0.0, 1.0] if abs(T[2]) < 0.9 else [1.0, 0.0, 0.0])
+        u1 /= np.linalg.norm(u1)
+        u2 = np.cross(T, u1)
+        tip2 = np.array(pr(o, *(X[-1] + 0.55 * L * T)))
+        base2 = np.array(pr(o, *(X[-1] - 0.45 * L * T)))
+        d2 = tip2 - base2
+        n2 = np.array([-d2[1], d2[0]]) / np.linalg.norm(d2)
+        w = Wd * np.hypot(pdir(u1) @ n2, pdir(u2) @ n2)       # half-width of the cone's projected base
+        tri = [tip2, base2 + w * n2, base2 - w * n2]
+        tip = X[-1] + 0.55 * L * T
+        bl = tip[2] < 0
+        g.add_patch(Polygon(tri, closed=True, fc=col, ec=col, lw=0.3, alpha=0.95 if bl else 1.0,
+                            zorder=3.4 if bl else 6.5))
+
+    def face_circ(x0, y0, A, col):
+        o = grid(x0, y0)
+        m = np.abs(A).max()
+        for i in range(n):
+            for j in range(n):
+                r = 0.36 * np.sqrt(abs(A[i, j]) / m)
+                if r < 0.05:
+                    continue
+                th = np.radians(np.linspace(-50, 250, 60)) * (1 if A[i, j] > 0 else -1)
+                X = [(i + 0.5 + r * np.cos(t), j + 0.5 + r * np.sin(t), 0.0) for t in th]
+                ring(o, X, col, 0.8)
+
+    def face_flux(x0, y0, A, col):
+        """h on the dual edges that pierce the faces: arrows along z through the face centres."""
+        o = grid(x0, y0)
+        m = np.abs(A).max()
+        for i in range(n):
+            for j in range(n):
+                v = 0.85 * A[i, j] / m
+                b0 = pr(o, i + 0.5, j + 0.5)
+                g.plot(*b0, "o", color=col, ms=1.4, zorder=6)
+                arrow(g, b0, pr(o, i + 0.5, j + 0.5, v), color=col, lw=0.95, scale=3.8, z=6 if v > 0 else 3.4)
+
+    def dual_flux(x0, y0, AX, AY, col, scl):
+        """C^T h - M j: circulation of h around the dual face that each edge pierces, drawn as a ring around the edge."""
+        o = grid(x0, y0)
+        rings = [(i + 0.5, j, AX[i, j], 0) for i in range(n) for j in range(n + 1)]
+        rings += [(i, j + 0.5, AY[i, j], 1) for i in range(n + 1) for j in range(n)]
+        for xm, ym, a, along_y in rings:
+            r = 0.21 * np.sqrt(abs(a) / scl)
+            if r < 0.07:
+                continue
+            if along_y:      # right-handed about +y: z -> x; the arc ends on top, so the head is in front
+                th = np.radians(np.linspace(30, 330, 60) if a > 0 else np.linspace(-30, -330, 60))
+                X = [(xm + r * np.sin(t), ym, r * np.cos(t)) for t in th]
+            else:            # right-handed about +x: y -> z
+                th = np.radians(np.linspace(120, 420, 60) if a > 0 else np.linspace(60, -240, 60))
+                X = [(xm, ym + r * np.cos(t), r * np.sin(t)) for t in th]
+            ring(o, X, col, 0.75)
+
+    se = max(np.abs(Ex).max(), np.abs(Ey).max())
+    st = max(np.abs(CtHx).max(), np.abs(CtHy).max())
+    edge_arrows(*pos[0], Ex, Ey, BLUE, se)
+    face_circ(*pos[1], Ce, BLUE)
+    face_flux(*pos[2], Hf, RED)
+    dual_flux(*pos[3], CtHx, CtHy, RED, st)
+
+    # labels outside the loop: left patches on the left, right patches on the right
+    fl = FONT - 0.5
+    g.text(xL + P / 2 - 0.50, yT + P / 2, r"$\mathbf{e}^{n}$" + "\non edges", ha="right", va="center", fontsize=fl, color=K, linespacing=1.15)
+    g.text(xR + P / 2 + 0.50, yT + P / 2, r"$C\mathbf{e}$" + "\ncirculation\nper face", ha="left", va="center", fontsize=fl, color=K, linespacing=1.15)
+    g.text(xR + P / 2 + 0.50, yB + P / 2, r"$\mathbf{h}^{n+1/2}$" + "\non dual edges,\nthrough faces", ha="left", va="center", fontsize=fl, color=K, linespacing=1.15)
+    g.text(xL + P / 2 - 0.50, yB + P / 2, r"$C^\top\mathbf{h}-M\mathbf{j}$" + "\ncirculation\naround each edge", ha="right", va="center", fontsize=fl, color=K, linespacing=1.15)
+
+    # top: exact C, left to right
+    ya = yT + P / 2
+    arrow(g, (xL + P + 0.05, ya), (xR - 0.05, ya), color=K, lw=0.9, scale=5.6)
+    gx = (xL + P + xR) / 2
     Cm = np.zeros((6, 8))
     for r_, cols in enumerate([(0, 1, 3, 4), (1, 2, 4, 5), (3, 4, 6, 7), (0, 2, 5, 6), (1, 3, 6, 7), (0, 2, 4, 7)]):
         for k_, c_ in enumerate(cols):
             Cm[r_, c_] = 1 if k_ % 2 == 0 else -1
-    g.imshow(Cm, extent=(3.10, 3.46, yt + nh / 2 + 0.06, yt + nh / 2 + 0.33), cmap="RdBu_r", vmin=-1.6, vmax=1.6,
+    g.imshow(Cm, extent=(gx - 0.17, gx + 0.17, ya + 0.07, ya + 0.31), cmap="RdBu_r", vmin=-1.6, vmax=1.6,
              interpolation="nearest", aspect="auto", zorder=4)
-    box(g, 3.10, yt + nh / 2 + 0.06, 0.36, 0.27, fc="none", ec=GREY_MID, lw=0.4, z=5)
-    g.text(3.52, yt + nh / 2 + 0.19, r"$\pm1$ curls (exact)", ha="left", va="center", fontsize=FONT - 0.6, color=GREY)
+    box(g, gx - 0.17, ya + 0.07, 0.34, 0.24, fc="none", ec=GREY_MID, lw=0.4, z=5)
+    g.text(gx, ya - 0.05, r"exact $C$ ($\pm1$)", ha="center", va="top", fontsize=fl, color=K)
 
-    # right edge: fixed Hodge N0, with its banded stencil
-    arrow(g, (xr + nw / 2, yt - 0.02), (xr + nw / 2, yb + nh + 0.02), color=K, lw=0.85, scale=5.6)
-    g.text(xr + nw / 2 - 0.08, (yt + yb + nh) / 2 + 0.10, r"Hodge $N_0$", ha="right", va="center", fontsize=FONT - 0.1, color=K)
-    g.text(xr + nw / 2 - 0.08, (yt + yb + nh) / 2 - 0.07, "(fixed)", ha="right", va="center", fontsize=FONT - 0.5, color=GREY)
+    # right: Hodge N0, top to bottom
+    xv = xR + P / 2
+    arrow(g, (xv, yT - 0.04), (xv, yB + P + 0.04), color=K, lw=0.9, scale=5.6)
+    ym = (yT + yB + P) / 2
     Nm = np.zeros((8, 8))
     for k_, v_ in ((0, 1.0), (1, 0.45), (2, 0.18)):
         Nm += np.diag(np.full(8 - k_, v_), k_) + (np.diag(np.full(8 - k_, v_), -k_) if k_ else 0)
-    mini(xr + nw / 2 + 0.16, (yt + yb + nh) / 2 - 0.22, 0.44, Nm, "Greys", 0, 1.6)
-    g.text(xr + nw / 2 + 0.66, (yt + yb + nh) / 2 + 0.06, "nonlocal", ha="left", va="center", fontsize=FONT - 0.6, color=GREY)
-    g.text(xr + nw / 2 + 0.66, (yt + yb + nh) / 2 - 0.10, "25-pt", ha="left", va="center", fontsize=FONT - 0.6, color=GREY)
+    g.imshow(Nm, extent=(xv + 0.08, xv + 0.32, ym - 0.12, ym + 0.12), cmap="Greys", vmin=0, vmax=1.6,
+             interpolation="nearest", aspect="auto", zorder=4)
+    box(g, xv + 0.08, ym - 0.12, 0.24, 0.24, fc="none", ec=GREY_MID, lw=0.4, z=5)
+    g.text(xv + 0.40, ym, r"Hodge $N_0$" + "\n(fixed, nonlocal)", ha="left", va="center", fontsize=fl, color=K, linespacing=1.1)
 
-    # bottom edge: exact C^T
-    yc = yb + nh * 0.30
-    arrow(g, (xr - 0.02, yc), (xl + nw + 0.02, yc), color=K, lw=0.85, scale=5.6)
-    g.text(3.33, yc - 0.05, r"exact $C^\top$", ha="center", va="top", fontsize=FONT - 0.2, color=K)
+    # bottom: exact C^T, right to left
+    yb = yB + P / 2 + 0.08
+    arrow(g, (xR - 0.05, yb), (xL + P + 0.13, yb), color=K, lw=0.9, scale=5.6)
+    g.text(gx, yb + 0.05, r"exact $C^\top$", ha="center", va="bottom", fontsize=fl, color=K)
 
-    # left edge: learned Hodge K, with the learned metric drawn beside it
-    kxa = xl + nw / 2
-    arrow(g, (kxa, yb + nh + 0.02), (kxa, yt - 0.02), color=BLUE, lw=1.5, scale=6.6)
-    g.text(kxa - 0.10, (yt + yb + nh) / 2 + 0.10, r"Hodge $K$", ha="right", va="center", fontsize=FONT, fontweight="bold", color=BLUE)
-    g.text(kxa - 0.10, (yt + yb + nh) / 2 - 0.08, "(learned)", ha="right", va="center", fontsize=FONT - 0.4, color=BLUE)
-    kx, ky, kw, kh = kxa + 0.22, 2.58, 1.50, 0.58
-    box(g, kx, ky, kw, kh, fc=BLUE_PALE, ec=BLUE, lw=0.8, z=3)
+    # left: learned Hodge K closes the loop, bottom to top
+    xk = xL + P / 2
+    kw = kh = 0.98
+    kx, ky = 0.42, (yT + yB + P) / 2 - kh / 2
+    kc = kx + kw / 2
+    arrow(g, (xk, yB + P + 0.04), (xk, yT - 0.04), color=BLUE, lw=1.3, scale=6.2)
+    arrow(g, (kx + kw + 0.02, ky + kh / 2), (xk - 0.04, ky + kh / 2), color=BLUE, lw=0.8, scale=4.8)
+    box(g, kx, ky, kw, kh, fc=BLUE_PALE, ec=BLUE, lw=0.9, z=5)
     rng = np.random.default_rng(3)
     A = rng.random((6, 6)) * 0.35
     A = (A + A.T) / 2 + np.diag(np.full(6, 0.9))
     for k_ in range(1, 6):
         A += np.diag(np.full(6 - k_, 0.45 / k_), k_) + np.diag(np.full(6 - k_, 0.45 / k_), -k_)
-    mini(kx + 0.07, ky + 0.07, 0.44, A, "Blues", 0, 1.6)
-    g.text(kx + 0.59, ky + kh - 0.14, r"$K = SK_0S + O$", ha="left", va="center", fontsize=FONT - 0.1, color=K, zorder=5)
-    g.text(kx + 0.59, ky + 0.16, "learned SPD", ha="left", va="center", fontsize=FONT - 0.4, color=BLUE, fontweight="bold", zorder=5)
-    arrow(g, (kx - 0.01, ky + kh / 2), (kxa + 0.04, ky + kh / 2), color=BLUE, lw=0.7, scale=4.2)
+    q = 0.34
+    g.imshow(A, extent=(kc - q / 2, kc + q / 2, ky + kh - 0.07 - q, ky + kh - 0.07), cmap="Blues", vmin=0, vmax=1.6,
+             interpolation="nearest", aspect="auto", zorder=6)
+    box(g, kc - q / 2, ky + kh - 0.07 - q, q, q, fc="none", ec=GREY_MID, lw=0.4, z=7)
+    g.text(kc, ky + 0.47, r"Hodge $K$", ha="center", va="center", fontsize=FONT - 0.3,
+           color=BLUE, fontweight="bold", zorder=7)
+    g.text(kc, ky + 0.32, r"$K = SK_0S + O$", ha="center", va="center", fontsize=FONT - 0.7, color=BLUE, zorder=7)
+    g.text(kc, ky + 0.14, "dual-face flux\n" + r"$\rightarrow$ edge field $\mathbf{e}$", ha="center", va="center", fontsize=FONT - 1.1,
+           color=K, linespacing=1.1, zorder=7)
 
-    # Lorentz poles in the middle, feeding -Mj
-    px, py, pw, ph = 3.22, 2.62, 1.30, 0.48
-    box(g, px, py, pw, ph, fc="white", ec=GREY_MID, lw=0.6, z=3)
-    g.text(px + pw / 2, py + ph * 0.66, r"Lorentz poles $\mathbf{j}_q$", ha="center", va="center", fontsize=FONT - 0.2, color=K, zorder=5)
-    g.text(px + pw / 2, py + ph * 0.27, r"passive, $M = M^\top$", ha="center", va="center", fontsize=FONT - 0.6, color=GREY, zorder=5)
-    ym = yb + nh * 0.76
-    elbow(g, [(px + pw / 2, py - 0.01), (px + pw / 2, ym), (xl + nw + 0.02, ym)], color=GREY, lw=0.7, scale=4.6, r=0.10)
-    g.text(2.45, ym + 0.03, r"$-M\mathbf{j}$", ha="center", va="bottom", fontsize=FONT - 0.4, color=GREY)
+    # centre of the loop: one turn = one time step
+    cx, cy, rc = gx, (yT + yB + P) / 2, 0.15
+    th = np.radians(np.linspace(110, -200, 40))
+    g.plot(cx + rc * np.cos(th), cy + rc * np.sin(th), "-", color=GREY, lw=0.8, zorder=4)
+    arrow(g, (cx + rc * np.cos(th[-3]), cy + rc * np.sin(th[-3])), (cx + rc * np.cos(th[-1]), cy + rc * np.sin(th[-1])),
+          color=GREY, lw=0.8, scale=4.0, z=4)
+    g.text(cx, cy, r"$\Delta t$", ha="center", va="center", fontsize=FONT - 0.5, color=GREY)
 
-    # closure output into the learned Hodge arrow, exit field to J
+    # staggered time axis: one turn of the loop is one step
+    ty = by + 0.17
+    x0, dx = 0.55, 0.66
+    te = bx + bw - 0.22
+    g.plot([x0 - 0.15, te - 0.05], [ty, ty], "-", color=GREY, lw=0.6, zorder=3)
+    arrow(g, (te - 0.10, ty), (te, ty), color=GREY, lw=0.6, scale=4.0)
+    g.text(te + 0.03, ty, r"$t$", ha="left", va="center", fontsize=FONT - 0.3, color=GREY)
+    tl = [r"$\mathbf{e}^{n}$", r"$\mathbf{h}^{n+1/2}$", r"$\mathbf{e}^{n+1}$", r"$\mathbf{h}^{n+3/2}$", r"$\mathbf{e}^{n+2}$"]
+    for k, lab in enumerate(tl):
+        xk_ = x0 + k * dx
+        col = BLUE if k % 2 == 0 else RED
+        g.plot([xk_, xk_], [ty - 0.04, ty + 0.04], "-", color=col, lw=0.9, zorder=4)
+        g.text(xk_, ty + 0.06, lab, ha="center", va="bottom", fontsize=FONT - 0.9, color=col)
+    bxa, bxb = x0, x0 + 2 * dx
+    g.plot([bxa, bxa, bxb, bxb], [ty - 0.07, ty - 0.11, ty - 0.11, ty - 0.07], "-", color=K, lw=0.5, zorder=4)
+    g.text(bxb + 0.10, ty - 0.10, r"one turn of the loop = one step $\Delta t$, repeated 1,547 times; "
+           r"$\mathbf{e}$ and $\mathbf{h}$ are staggered by $\Delta t/2$", ha="left", va="center",
+           fontsize=FONT - 0.7, color=K)
+
+    # closure output into K from the left, exit field to J
     yk = by + bh + 0.24
-    xin = bx + 0.14
-    yf = yb + nh + 0.13
-    elbow(g, [(tx, cb - 0.005), (tx, yk), (xin, yk), (xin, yf), (kxa - 0.03, yf)], color=BLUE, lw=1.0, scale=5.6, r=0.12, z=7)
+    xin = bx + 0.10
+    elbow(g, [(tx, cb - 0.005), (tx, yk), (xin, yk), (xin, ky + kh / 2), (kx - 0.02, ky + kh / 2)],
+          color=BLUE, lw=1.0, scale=5.6, r=0.12, z=7)
     g.text(xin + 0.06, yk - 0.05, r"$T_o$, pole weights", ha="left", va="top", fontsize=FONT - 0.5, color=BLUE)
-    arrow(g, (jx, by + bh + 0.01), (jx, jb - 0.01), color=K, lw=0.8, scale=5.2)
-    g.text(jx + 0.06, by + bh + 0.12, "exit field", ha="left", va="center", fontsize=FONT - 0.6, color=GREY)
+    # exit field to the right of the leapfrog box, then up to J
+    ew = eh = 0.64
+    ex, ey = jx - ew / 2, (yT + yB + P) / 2 - eh / 2
+    ng = 16
+    gu = (np.arange(ng) + 0.5) / ng * 2 - 1
+    GX, GY = np.meshgrid(gu, gu)
+    R2 = GX ** 2 + GY ** 2
+    Fmap = np.exp(-(np.sqrt(R2) / 0.95) ** 8) * np.cos(9.0 * R2)
+    g.imshow(Fmap, extent=(ex, ex + ew, ey, ey + eh), cmap="RdBu_r", vmin=-1.1, vmax=1.1, interpolation="nearest",
+             origin="lower", zorder=3)
+    for k in range(1, ng):
+        g.plot([ex + k * ew / ng] * 2, [ey, ey + eh], "-", color="white", lw=0.25, alpha=0.6, zorder=3.2)
+        g.plot([ex, ex + ew], [ey + k * eh / ng] * 2, "-", color="white", lw=0.25, alpha=0.6, zorder=3.2)
+    box(g, ex, ey, ew, eh, fc="none", ec=K, lw=0.75, z=3.5)
+    g.text(jx, ey - 0.05, "exit field", ha="center", va="top", fontsize=FONT - 0.5, color=K)
+    g.text(jx, ey - 0.20, r"Re $E_x(x, y)$", ha="center", va="top", fontsize=FONT - 0.8, color=GREY)
+    arrow(g, (bx + bw + 0.02, ey + eh / 2), (ex - 0.02, ey + eh / 2), color=K, lw=0.8, scale=5.2)
+    arrow(g, (jx, ey + eh + 0.02), (jx, jb - 0.01), color=K, lw=0.8, scale=5.2)
 
 
-# =========================================================================
-# ROW 3, PANEL (e): Clean 2-column invariants table
-# =========================================================================
 def draw_panel_e(canvas):
     canvas.plot([0.08, 6.94], [1.74, 1.74], "-", color="#E2E4E8", lw=0.55)
     letter(canvas, "e", 0.04, 1.68)
@@ -693,7 +867,11 @@ def main():
     draw_panel_b(top)
     draw_panel_c(top)
     d = draw_panel_d(top)
-    draw_panel_d_leapfrog(canvas, d)
+    lf = fig.add_axes([0, LF / Hfig, 1, (Hfig - LF) / Hfig])
+    lf.set_xlim(0, W)
+    lf.set_ylim(0, Hfig - LF)
+    lf.axis("off")
+    draw_panel_d_leapfrog(lf, d)
     draw_panel_e(canvas)
     draw_panel_f(fig, canvas, W, Hfig)
 

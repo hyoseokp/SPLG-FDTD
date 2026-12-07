@@ -19,8 +19,8 @@ x, z = Mp["x"], Mp["z"]
 vmax = 1.0
 for j, L in enumerate(lamc):
     ax = fs.axes_mm(fig, 10 + j * 28.5, 49, 26.5, 36)
-    im = ax.imshow(Mp["XZ"][j], origin="lower", aspect="auto", extent=(x[0], x[-1], z[0], z[-1]), cmap=fs.FIELD_CMAP, vmin=0, vmax=vmax, interpolation="bilinear")
-    ax.axhline(float(Mp["f"]), color=fs.MUTED, lw=0.4, ls=":")
+    im = ax.imshow(Mp["XZ"][j], origin="lower", aspect="auto", extent=(x[0], x[-1], z[0], z[-1]), cmap="magma", vmin=0, vmax=vmax, interpolation="bilinear")
+    ax.axhline(float(Mp["f"]), color="white", lw=0.5, ls=":", alpha=0.8)
     ax.set_title(f"{L:.0f} nm", fontsize=fs.FS["small"], pad=1.5)
     ax.set_xlabel("$x$ (μm)", labelpad=1)
     if j == 0:
@@ -36,7 +36,7 @@ cb.set_label("Intensity / ideal focus", fontsize=fs.FS["tiny"], labelpad=1)
 w = 1.2
 for j, L in enumerate(lamc):
     ax = fs.axes_mm(fig, 119 + j * 21.5, 59, 19.5, 19.5)
-    ax.imshow(Mp["XY"][j], origin="lower", extent=(x[0], x[-1], x[0], x[-1]), cmap=fs.FIELD_CMAP, vmin=0, vmax=vmax, interpolation="bilinear")
+    ax.imshow(Mp["XY"][j], origin="lower", extent=(x[0], x[-1], x[0], x[-1]), cmap="magma", vmin=0, vmax=vmax, interpolation="bilinear")
     ax.set(xlim=(-w, w), ylim=(-w, w))
     ax.set_title(f"{L:.0f} nm", fontsize=fs.FS["small"], pad=1.5)
     ax.set_xlabel("$x$ (μm)", labelpad=1)

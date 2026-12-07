@@ -36,23 +36,29 @@ cv.arrow((W1 - 13, 29), (W1 - 13, 13), color=fs.REV, lw=0.7)
 cv.text(W1 - 12, 21, "reverse", size=fs.FS["tiny"], ha="left", color=fs.REV)
 fs.letter(fig, 1, 92, "a")
 
-# (d) time against width
+# (d) forward and gradient time on the 9.6 um domain
 ax = fs.axes_mm(fig, 70, 57, 44, 33)
-L = [r["L_um"] for r in Bn]
-ax.loglog(L, [r["learned60_forward_s"] for r in Bn], "o-", color=fs.OURS, ms=2.8, lw=0.8, label="learned 60 nm, forward")
-gl = [r for r in Bn if "learned60_gradient_s" in r]                       # the 38.4 um gradient ran out of memory in the closure
-ax.loglog([r["L_um"] for r in gl], [r["learned60_gradient_s"] for r in gl], "s--", color=fs.OURS, ms=2.8, lw=0.8, label="learned 60 nm, gradient")
-marks = [(b0["yee20_gradient_s"], "s", fs.HOST, "our 20 nm, gradient"), (b0["yee20_forward_s"], "o", fs.HOST, "our 20 nm, forward"), (b0["tfd20_forward_s"], "o", fs.SCHEME["torchfdtd"], "TorchFDTD*")]
-for d in FX:
-    if d.get("finite"):
-        marks.append((d["best_s"], "^", fs.SCHEME["fdtdx"], "FDTDX 20 nm, forward"))
-        break
-for v, mk, col, lab in marks:
-    ax.loglog(b0["L_um"], v, mk, color=col, ms=2.8, ls="none", label=lab)
-ax.legend(loc="upper right", fontsize=fs.FS["tiny"], handlelength=1.8, labelspacing=0.25, borderaxespad=0.3, frameon=False)
-ax.set_xticks([10, 20, 40], ["10", "20", "40"])
+fx = next(d for d in FX if d.get("finite") and abs(d["L_um"] - b0["L_um"]) < 1e-6)
+bars = [("learned\n60 nm", fs.OURS, b0["learned60_forward_s"], b0["learned60_gradient_s"]),
+        ("TorchFDTD*\n20 nm", fs.SCHEME["torchfdtd"], b0["tfd20_forward_s"], None),
+        ("FDTDX\n20 nm", fs.SCHEME["fdtdx"], fx["best_s"], None)]
+bw = 0.36
+for i_, (lab, col, vf, vg) in enumerate(bars):
+    off = bw / 2 if vg is not None else 0.0
+    for dx, v, kw in ((-off, vf, dict(color=col)), (off, vg, dict(color="white", edgecolor=col, hatch="//////", lw=0.6))):
+        if v is None:
+            continue
+        ax.bar(i_ + dx, v, bw * 0.92, **kw)
+        ax.text(i_ + dx, v * 1.15, f"{v:.1f}" if v < 100 else f"{v:.0f}", ha="center", fontsize=fs.FS["tiny"])
+ax.bar([0], [0], color=fs.GREY if hasattr(fs, "GREY") else "0.5", label="forward")
+ax.bar([0], [0], color="white", edgecolor="0.4", hatch="//////", lw=0.6, label="gradient")
+ax.legend(loc="upper right", fontsize=fs.FS["tiny"], frameon=False, handlelength=1.2, borderaxespad=0.2)
+ax.set_yscale("log")
+ax.set_ylim(0.5, 3e3)
+ax.set_xlim(-0.6, len(bars) - 0.4)
+ax.set_xticks(range(len(bars)), [b[0] for b in bars], fontsize=fs.FS["tiny"] - 0.5)
 ax.minorticks_off()
-ax.set(xlabel="Width of the domain (μm)", ylabel="Time (s)", xlim=(8, 46), ylim=(0.5, 1e4))
+ax.set_ylabel("Time (s)")
 fs.letter(fig, 59, 92, "b")
 
 # (e, f) one design iteration of the lens
