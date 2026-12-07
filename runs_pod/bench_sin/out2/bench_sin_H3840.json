@@ -1,0 +1,63 @@
+{
+ "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+ "rows": [
+  {
+   "L_um": 9.6,
+   "H_nm": 3840,
+   "T_fs": 130.0,
+   "wavelengths": 51,
+   "tfd20_forward_s": 15.994479417800903,
+   "tfd20_peak_gib": 5.106278896331787,
+   "tfd20_cells": 76032000,
+   "tfd20_steps": 3409,
+   "yee20_forward_s": 56.756285429000854,
+   "yee20_forward_gib": 14.65982961654663,
+   "yee20_cells": 76032000,
+   "yee20_steps": 4330,
+   "yee20_gradient_s": 263.522358417511,
+   "yee20_gradient_gib": 60.29577875137329,
+   "yee20_gradient_segments": 4,
+   "classical60_forward_s": 0.8887436389923096,
+   "classical60_forward_gib": 1.193002700805664,
+   "cells60": 2816000,
+   "steps60": 1547,
+   "classical60_gradient_s": 3.293834924697876,
+   "classical60_gradient_gib": 6.849339008331299,
+   "learned60_forward_s": 0.93074631690979,
+   "learned60_forward_gib": 2.868605613708496,
+   "learned60_gradient_s": 3.6427502632141113,
+   "learned60_gradient_gib": 6.851749897003174
+  },
+  {
+   "L_um": 19.2,
+   "H_nm": 3840,
+   "T_fs": 130.0,
+   "wavelengths": 51,
+   "classical60_forward_s": 3.384788990020752,
+   "classical60_forward_gib": 4.746397495269775,
+   "cells60": 11264000,
+   "steps60": 1547,
+   "classical60_gradient_s": 13.027944564819336,
+   "classical60_gradient_gib": 27.3754825592041,
+   "learned60_forward_s": 3.5616493225097656,
+   "learned60_forward_gib": 11.395598411560059,
+   "learned60_gradient_s": 14.37769889831543,
+   "learned60_gradient_gib": 27.373815059661865
+  },
+  {
+   "L_um": 38.4,
+   "H_nm": 3840,
+   "T_fs": 130.0,
+   "wavelengths": 51,
+   "classical60_forward_s": 13.693274974822998,
+   "classical60_forward_gib": 24.398198127746582,
+   "cells60": 45056000,
+   "steps60": 1547,
+   "classical60_gradient_s": 53.331756591796875,
+   "classical60_gradient_gib": 44.702627658843994,
+   "learned60_forward_s": 14.475613355636597,
+   "learned60_forward_gib": 45.45419216156006,
+   "learned60_error": "CUDA out of memory. Tried to allocate 6.74 GiB. GPU 0 has a total capacity of 94.97 GiB of which 3.21 GiB is free. Including non-PyTorch memory, this process has 91.38 GiB memory in use. Of the allocated memory 68.34 GiB is allocated by PyTorch, and 22.28 GiB is reserved by PyTorch but unallocated. "
+  }
+ ]
+}

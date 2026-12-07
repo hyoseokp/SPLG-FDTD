@@ -3,7 +3,8 @@ __pycache__/
 .ipynb_checkpoints/
 # generated outputs
 paper/manuscript/
-runs*/
+/runs*/
+!/runs_pod/
 data*/
 *.log
 # never commit credentials

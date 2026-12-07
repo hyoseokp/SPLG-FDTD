@@ -1,8 +1,8 @@
-# Learned Hodge: a structure-preserving learned Maxwell grid
+# SPLG-FDTD: a structure-preserving learned Maxwell grid
 
 Code for **"Accurate inverse design of volumetric meta-optics on a structure-preserving learned Maxwell grid"**. The manuscript is in preparation.
 
-A full-wave FDTD solver on a coarse 60 nm grid that is as accurate as a fine grid for silicon-nitride stacks, because it learns only what the coarse grid gets wrong. The discrete curl stays exact. A convolutional network corrects the metric (the Hodge operator) through Cholesky factors, so every output of the network keeps discrete Gauss laws, energy conservation, time reversibility and an exact discrete adjoint. Octant tensors are capped at the vacuum eigenvalue, which keeps the time step stable (CFL spectral radius 0.784 on held-out stacks).
+SPLG-FDTD is a full-wave FDTD solver on a coarse 60 nm grid that is as accurate as a fine grid for silicon-nitride stacks, because it learns only what the coarse grid gets wrong. The discrete curl stays exact. A convolutional network corrects the metric (the Hodge operator) through Cholesky factors, so every output of the network keeps discrete Gauss laws, energy conservation, time reversibility and an exact discrete adjoint. Octant tensors are capped at the vacuum eigenvalue, which keeps the time step stable (CFL spectral radius 0.784 on held-out stacks).
 
 | | value |
 |---|---|
@@ -80,7 +80,7 @@ python verify_lens_d4.py LENS --richardson
 python lens_metrics.py LENS
 ```
 
-The reference data set and the design runs are not in this repository.
+The reference data set and the design runs are not in this repository, except the few records the figures need (`runs_pod/`, `tmp/`).
 
 ## Reproducing the figures
 
@@ -89,11 +89,11 @@ cd code
 for f in fig1_concept_master fig2_dispersion fig3_accuracy fig4_cost fig5_design fig6_focus fig7_layers fig8_scaling; do python $f.py; done
 ```
 
-Figures are written to `paper/manuscript/figures` from the records in [`paper/figdata`](paper/figdata), each with a provenance record (`*_provenance.json`) holding the SHA-256 of the generator, the style module and every input.
+Figures are written to `paper/manuscript/figures` from the records in [`paper/figdata`](paper/figdata), [`runs_pod`](runs_pod) and [`tmp`](tmp), each with a provenance record (`*_provenance.json`) holding the SHA-256 of the generator, the style module and every input.
 
 ## Related
 
-- [TorchFDTD](https://github.com/hyoseokp/TorchFDTD): GPU FDTD with tiled reverse-reconstruction adjoints, used for the fine-grid references and benchmarks.
+- [TorchFDTD](https://github.com/hyoseokp/TorchFDTD): GPU FDTD with tiled reverse-reconstruction adjoints, used for the fine-grid references and benchmarks. H. Park and Y. Park, Inverse design of large-scale freeform meta-optics by breaking the memory wall of full-wave simulation, [arXiv:2609.30039](https://arxiv.org/abs/2609.30039) (2026).
 
 ## License
 
