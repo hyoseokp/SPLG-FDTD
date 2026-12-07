@@ -1,0 +1,100 @@
+# Learned Hodge: a structure-preserving learned Maxwell grid
+
+Code for **"Accurate inverse design of volumetric meta-optics on a structure-preserving learned Maxwell grid"**. The manuscript is in preparation.
+
+A full-wave FDTD solver on a coarse 60 nm grid that is as accurate as a fine grid for silicon-nitride stacks, because it learns only what the coarse grid gets wrong. The discrete curl stays exact. A convolutional network corrects the metric (the Hodge operator) through Cholesky factors, so every output of the network keeps discrete Gauss laws, energy conservation, time reversibility and an exact discrete adjoint. Octant tensors are capped at the vacuum eigenvalue, which keeps the time step stable (CFL spectral radius 0.784 on held-out stacks).
+
+| | value |
+|---|---|
+| Cell updates against a 20 nm grid | **75.6 times fewer** |
+| Exit-field error on 48 unseen SiN stacks | **8.3 %** (classical 60 nm 20.4 %, dispersion-corrected 20 nm 13.0 %, 10 nm 3.2 %) |
+| One lens-design iteration | 1.90 s against 124 s on the 20 nm grid (65 times cheaper) |
+| Designed lenses, verified on a 20 nm grid | better than classical-grid designs in 12 of 12 matched pairs |
+
+![Figure 1](docs/figures/fig1_concept_master.png)
+
+## How it works
+
+1. **Exact topology.** The fields live on the edges and faces of a Yee cell. The curl *C* and its transpose only add the four values around a face or an edge with signs ±1, with no lengths in them, so they carry no discretization error at any grid size.
+2. **A wider metric stencil.** The diagonal Hodge of the standard Yee grid gives a 14 % phase-velocity error in SiN at 60 nm. Fixed 25-point stencils *K*<sub>0</sub>, *N*<sub>0</sub> bring it to 0.22 %.
+3. **Sub-cell structure through octant tensors.** Each node owns eight octant permittivity tensors (Kottke averaging of the 20 nm voxels inside the cell). A 3D CNN with 453,171 parameters reads a 4×4×4 voxel window and the 48 classical tensor entries and corrects their Cholesky factors: *T*′ = (*L* + Δ*L*)(*L* + Δ*L*)<sup>T</sup>. Two Lorentz poles with a symmetric coupling stencil *M* keep the dispersion of SiN passive.
+4. **Assembly.** *K* = *S K*<sub>0</sub> *S* + *O*, with *S* the learned diagonal and *O* the learned couplings of the octants.
+5. **Training through the solver.** The network is trained end to end through 1,547 steps of the 60 nm solver against Richardson-extrapolated references, (4 *o*<sub>10</sub> − *o*<sub>20</sub>)/3, on 432 random stacks. The gradient comes from reverse reconstruction, which records only the boundary planes.
+
+## Figures
+
+| | |
+|---|---|
+| ![](docs/figures/fig2_dispersion.png) | ![](docs/figures/fig3_accuracy.png) |
+| ![](docs/figures/fig4_cost.png) | ![](docs/figures/fig5_design.png) |
+| ![](docs/figures/fig6_focus.png) | ![](docs/figures/fig7_layers.png) |
+| ![](docs/figures/fig8_scaling.png) | |
+
+## Repository layout
+
+| folder | contents |
+|---|---|
+| [`code/`](code) | solver, data generation, training, lens design and evaluation, tests, figure scripts |
+| [`code/_closure_sin/`](code/_closure_sin) | trained SiN closure (`closure.pt`) and its training arguments |
+| [`paper/figdata/`](paper/figdata) | the records every figure is drawn from |
+| [`docs/figures/`](docs/figures) | rendered figures |
+
+Key modules in `code/`:
+
+| module | role |
+|---|---|
+| `cuda_yee.py` | fused CUDA kernels (NVRTC via CuPy): leapfrog update with octant tensors, *K*<sub>0</sub>/*N*<sub>0</sub> stencils, Lorentz poles, CPML, discrete adjoint |
+| `train_sin.py` | the closure network (`ClosureSiN`), the classical coarse model and training through the solver |
+| `sin.py` | SiN/SiO<sub>2</sub> layout, discrete Lorentz-pole fit of the Luke et al. Sellmeier, random stacks |
+| `d4_yee.py`, `dist_yee.py` | D4 quarter solver with mirror ghosts; strip decomposition over several GPUs |
+| `gen_data_sin.py` | 20 nm and 10 nm reference data |
+| `design_lens_d4.py`, `design_lens_d4_dist.py` | lens inverse design on the learned grid, one GPU or several |
+| `verify_lens_d4.py`, `lens_metrics.py` | fine-grid verification and lens metrics |
+| `lens_eval.py` | isolated-aperture Rayleigh-Sommerfeld focus |
+| `figstyle.py`, `fig*.py` | figure style and the figures of the paper |
+
+## Quick start
+
+Requirements: an NVIDIA GPU, Python 3.10, PyTorch with CUDA (tested 2.10 / CUDA 12.6), CuPy 13, NumPy, SciPy and Matplotlib. The fine-grid references of some tests call [TorchFDTD](https://github.com/hyoseokp/TorchFDTD).
+
+```bash
+cd code
+export LH_LAMBDAS_NM=$(cat lambdas50.txt)   # the 51 design wavelengths
+python test_d4.py                            # quarter solver against the full cell (agreement about 1e-15 in float64)
+python test_prep_sin.py                      # kernels against torch references
+```
+
+On Windows with a non-ASCII user name, NVRTC fails to decode its log from the default temp folder; set `TEMP`, `TMP` and `CUPY_CACHE_DIR` to an ASCII path first.
+
+### Pipeline
+
+```bash
+# 1. reference data (20 and 10 nm, 51 wavelengths)
+python gen_data_sin.py DATA 0 480
+# 2. train the closure (one GPU, or torchrun --nproc_per_node 4)
+python train_sin.py DATA RUN --iters 4000 --batch 8 --val 48 --width 64 --depth 4 --eq 0.1
+# 3. design a lens on the learned 60 nm grid (or use _closure_sin/closure.pt)
+python design_lens_d4.py RUN/closure.pt LENS --material sin --layers 16 --H 1920 --diam-um 10 --focal-um 5.10
+# 4. verify it on fine grids
+python verify_lens_d4.py LENS --richardson
+python lens_metrics.py LENS
+```
+
+The reference data set and the design runs are not in this repository.
+
+## Reproducing the figures
+
+```bash
+cd code
+for f in fig1_concept_master fig2_dispersion fig3_accuracy fig4_cost fig5_design fig6_focus fig7_layers fig8_scaling; do python $f.py; done
+```
+
+Figures are written to `paper/manuscript/figures` from the records in [`paper/figdata`](paper/figdata), each with a provenance record (`*_provenance.json`) holding the SHA-256 of the generator, the style module and every input.
+
+## Related
+
+- [TorchFDTD](https://github.com/hyoseokp/TorchFDTD): GPU FDTD with tiled reverse-reconstruction adjoints, used for the fine-grid references and benchmarks.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

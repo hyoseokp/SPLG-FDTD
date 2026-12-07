@@ -1,0 +1,24 @@
+{
+ "gpu": "NVIDIA GeForce RTX 3060",
+ "rows": [
+  {
+   "L_um": 2.4,
+   "H_nm": 1200,
+   "T_fs": 60.0,
+   "tfd20_forward_s": 1.1837913990020752,
+   "tfd20_peak_gib": 0.1719985008239746,
+   "cells20": 2419200,
+   "steps20": 1574,
+   "yee20_forward_s": 7.776901960372925,
+   "yee20_forward_gib": 1.1352834701538086,
+   "yee20_gradient_s": 34.61552095413208,
+   "yee20_gradient_gib": 2.512298107147217,
+   "l60_forward_s": 0.6888065338134766,
+   "l60_forward_gib": 0.06932401657104492,
+   "cells60": 89600,
+   "steps60": 714,
+   "l60_gradient_s": 4.015835285186768,
+   "l60_gradient_gib": 1.292818546295166
+  }
+ ]
+}

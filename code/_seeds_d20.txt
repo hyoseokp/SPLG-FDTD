@@ -1,0 +1,4 @@
+code/design_lens_d4.py code/_closure_sin/closure.pt runs/ld20L16_s1 --material sin --layers 16 --H 3840 --diam-um 20 --focal-um 10.2 --seed 1
+code/verify_lens_d4.py runs/ld20L16_s1
+code/design_lens_d4.py code/_closure_sin/closure.pt runs/d20L16_s1 --material sin --layers 16 --H 3840 --diam-um 20 --focal-um 10.2 --seed 1 --no-closure
+code/verify_lens_d4.py runs/d20L16_s1

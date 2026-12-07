@@ -1,0 +1,179 @@
+{
+ "provenance": "Measured in the development session of 2026-11-04 (test_cuda_yee.py, test_cuda_octant.py, test_cuda_ade.py, test_reverse_adjoint.py, test_prep_cuda.py, ab_check.py, profile_coarse.py, profile_grad.py, profile_design.py, profile_kernels.py); values copied from their console output.",
+ "exactness_fp64": {
+  "extruded forward": 1.58e-15,
+  "extruded gradient": 1.99e-15,
+  "octant forward": 5e-16,
+  "octant gradient": 7.5e-16,
+  "poles forward": 5.6e-16,
+  "poles gradient": 1.27e-15,
+  "poles+M forward": 6.6e-16,
+  "poles+M gradient": 1.56e-15,
+  "poles+M weight gradient max": 2e-15,
+  "reverse reconstruction gradient (extruded)": 4.36e-15,
+  "reverse reconstruction drift (extruded)": 3.76e-15,
+  "reverse reconstruction gradient (octant)": 1.72e-14,
+  "reverse reconstruction gradient (poles+M)": 1.09e-12,
+  "reverse reconstruction weight gradient (poles+M) max": 4.9e-12,
+  "classical kernel W": 5.7e-16,
+  "classical kernel d/drho": 2.7e-13,
+  "closure kernel output": 4.5e-14,
+  "closure kernel gradient": 2.3e-11,
+  "closure first layer as convolution output": 9.6e-16,
+  "closure first layer as convolution d/drho": 1e-15
+ },
+ "fp32_ab_fused_vs_previous": {
+  "exit field": 1.4e-06,
+  "tensor gradient": 1.9e-06,
+  "pole weight gradient max": 3.3e-06
+ },
+ "memory_per_coarse_cell_bytes_rtx3060_9p6um": {
+  "cells": 1459200,
+  "voxels and model": 51,
+  "after preprocessing (S, OD, W kept)": 123,
+  "after solver forward": 293,
+  "solver forward peak": 330,
+  "solver backward peak": 559,
+  "one solver state": 99,
+  "steps": 714,
+  "record planes": 6,
+  "record fields": 6,
+  "planes": 56
+ },
+ "design_gradient_stages_ms_rtx3060_9p6um": {
+  "classical tensors": 13.4,
+  "closure forward": 89.3,
+  "solver forward": 1692.9,
+  "solver backward": 3352.2,
+  "preprocessing backward": 363.5,
+  "total wall": 5511.3
+ },
+ "design_gradient_kernel_groups_ms_rtx3060_9p6um": {
+  "curl and CPML": 1064,
+  "Lorentz poles and M": 961,
+  "K0 stencil E update": 721,
+  "N0 stencil H update": 594,
+  "adjoint F2T": 557,
+  "octant adjoint and dOD": 341,
+  "torch elementwise and copies": 291,
+  "record transfers": 238,
+  "preprocessing": 67,
+  "total GPU": 4833
+ },
+ "kernel_shares_percent_rtxpro6000_19p2um_phase4": {
+  "fe2": 17.5,
+  "f4": 11.8,
+  "a2c": 11.2,
+  "adefm": 10.5,
+  "o3a": 9.5,
+  "fe1": 7.9,
+  "adeam": 7.8,
+  "f3": 3.9,
+  "jsubam": 3.9,
+  "a3b": 3.8,
+  "mst": 2.9,
+  "a1b": 2.8,
+  "device copies": 1.5,
+  "torch elementwise": 2.1,
+  "index gather": 1.2,
+  "a1a": 0.7,
+  "a3a": 0.6
+ },
+ "fusion_rtx3060_9p6um": {
+  "forward ns per coarse cell-step": {
+   "before": 1.85,
+   "after": 1.06
+  },
+  "forward and gradient ns per coarse cell-step": {
+   "before": 7.23,
+   "after": 4.32
+  },
+  "plain Yee path ns per cell-step": {
+   "before": 0.71,
+   "after": 0.52
+  },
+  "preprocessing forward and backward ms": {
+   "before": 2046,
+   "after": 501
+  },
+  "design gradient s": {
+   "before": 7.1,
+   "after fused solver and preprocessing": 5.5,
+   "after record and q sharing": 4.4
+  }
+ },
+ "block_sweep_rtxpro6000_19p2um": {
+  "16x8x1": [
+   0.29,
+   1.19
+  ],
+  "32x2x4": [
+   0.21,
+   0.85
+  ],
+  "32x1x8": [
+   0.22,
+   0.89
+  ],
+  "32x4x2": [
+   0.2,
+   0.83
+  ],
+  "64x2x2": [
+   0.2,
+   0.82
+  ],
+  "units": "ns per coarse cell-step, forward and forward plus gradient (no closure network), 320 x 320 x 57 nodes, 714 steps"
+ },
+ "reversibility_fp32_595_steps": 4.7e-06,
+ "closure_parameters": {
+  "TiO2 3D": 453171,
+  "SiN 3D": 453171,
+  "extruded 2D": 384944
+ },
+ "chain_central_difference_fp32": {
+  "steps": [
+   0.01,
+   0.003
+  ],
+  "direct 20 nm, D 2 um": [
+   0.000222,
+   3.95e-05
+  ],
+  "learned, D 2 um": [
+   0.00473,
+   0.00613
+  ],
+  "classical, D 2 um": [
+   5.18e-05,
+   0.00194
+  ],
+  "learned, D 6 um": [
+   0.000172,
+   0.000508
+  ]
+ },
+ "fusion_steps_rtx3060_9p6um": {
+  "units": "ns per coarse cell-step, forward and forward plus gradient",
+  "separate kernels": [
+   1.85,
+   7.23
+  ],
+  "fused E half step": [
+   1.23,
+   5.32
+  ],
+  "12 edge-pair couplings": [
+   1.14,
+   4.81
+  ],
+  "fused adjoint": [
+   1.06,
+   4.32
+  ]
+ },
+ "strips_exit_field_difference": {
+  "1, 2, 4, 8 strips, also 4 strips with 3 segments and 2 strips with 4 segments on the host": 0.0,
+  "script": "code/test_dist.py"
+ }
+}

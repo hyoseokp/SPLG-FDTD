@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+# generated outputs
+paper/manuscript/
+runs*/
+data*/
+*.log
+# never commit credentials
+*.key
+*_key*.txt
+.env

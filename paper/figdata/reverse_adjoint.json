@@ -1,0 +1,15 @@
+{
+ "interval": [
+  11,
+  36
+ ],
+ "planes": 48,
+ "steps": 595,
+ "fp32_forward": 0.0,
+ "fp32_grad": 3.3707848956510134e-07,
+ "fp32_grad_cpu_trace": 3.3707848956510134e-07,
+ "drift_abs": 2.738349621722591e-06,
+ "peak_gib_ckpt": 0.22385168075561523,
+ "peak_gib_reverse_device": 0.3218545913696289,
+ "peak_gib_reverse_cpu": 0.0753636360168457
+}
