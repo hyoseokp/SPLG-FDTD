@@ -1,6 +1,6 @@
 # SPLG-FDTD: a structure-preserving learned Maxwell grid
 
-Code for **"Accurate inverse design of volumetric meta-optics on a structure-preserving learned Maxwell grid"**. The manuscript is in preparation.
+Code for **"Accurate inverse design of volumetric meta-optics on a structure-preserving learned Maxwell grid"** by H. Park and Y. Park. The paper with its Supplementary Information is in [`paper/SPLG-FDTD.pdf`](paper/SPLG-FDTD.pdf).
 
 SPLG-FDTD is a full-wave FDTD solver on a coarse 60 nm grid that is as accurate as a fine grid for silicon-nitride stacks, because it learns only what the coarse grid gets wrong. The discrete curl stays exact. A convolutional network corrects the metric (the Hodge operator) through Cholesky factors, so every output of the network keeps discrete Gauss laws, energy conservation, time reversibility and an exact discrete adjoint. Octant tensors are capped at the vacuum eigenvalue, which keeps the time step stable (CFL spectral radius 0.784 on held-out stacks).
 
@@ -36,6 +36,7 @@ SPLG-FDTD is a full-wave FDTD solver on a coarse 60 nm grid that is as accurate 
 |---|---|
 | [`code/`](code) | solver, data generation, training, lens design and evaluation, tests, figure scripts |
 | [`code/_closure_sin/`](code/_closure_sin) | trained SiN closure (`closure.pt`) and its training arguments |
+| [`paper/SPLG-FDTD.pdf`](paper/SPLG-FDTD.pdf) | the paper and its Supplementary Information |
 | [`paper/figdata/`](paper/figdata) | the records every figure is drawn from |
 | [`docs/figures/`](docs/figures) | rendered figures |
 
