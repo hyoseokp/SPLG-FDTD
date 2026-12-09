@@ -802,7 +802,7 @@ def draw_panel_d_leapfrog(g, d):
     g.imshow(Cm, extent=(gx - 0.17, gx + 0.17, ya + 0.07, ya + 0.31), cmap="Greys", vmin=-1.6, vmax=1.6,
              interpolation="nearest", aspect="auto", zorder=4)
     box(g, gx - 0.17, ya + 0.07, 0.34, 0.24, fc="none", ec=GREY_MID, lw=0.4, z=5)
-    g.text(gx, ya - 0.05, r"exact $C$ ($\pm1$)", ha="center", va="top", fontsize=fl, color=K)
+    g.text(gx, ya - 0.05, r"exact $C$" + "\n" + r"($\pm1$)", ha="center", va="top", fontsize=fl, color=K, linespacing=1.1)
 
     # right: Hodge N0, top to bottom
     xv = xR + P / 2
