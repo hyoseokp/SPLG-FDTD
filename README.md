@@ -30,6 +30,22 @@ SPLG-FDTD is a full-wave FDTD solver on a coarse 60 nm grid that is as accurate 
 | ![](docs/figures/fig6_focus.png) | ![](docs/figures/fig7_layers.png) |
 | ![](docs/figures/fig8_scaling.png) | |
 
+## Field videos
+
+Fields above the exit plane are each solver's exit field propagated by the angular spectrum onto a common 10 nm display grid, so every panel has the same resolution and differs only in the solver. Click a title for the MP4.
+
+**[Held-out stack 240, 420 nm](docs/videos/stack_fields_420nm.mp4)**: reference (Richardson 10/20 nm), learned 60 nm and classical 60 nm (top) and their differences from the reference on a 0.3× colour range (bottom). Relative error above the exit plane: 8% learned, 45% classical. This stack has the largest classical–learned gap of the 48 held-out stacks.
+
+![stack 240 at 420 nm](docs/videos/stack_fields_420nm.gif)
+
+**[Designed lenses on the fine grid](docs/videos/lens_design_pair.mp4)**: 16-layer lenses (D = 10 µm, H = 3.84 µm), one designed on the classical 60 nm model and one on the learned grid, each as predicted by its model and as recomputed on the 20 nm grid. The classical design focuses at the predicted position but its axial peak at 425 nm is 24% weaker than predicted; the learned design keeps its predicted focus to within 3%.
+
+![lens design pair](docs/videos/lens_design_pair.gif)
+
+**[Pulse through 30.7 µm of SiN grating, 550 nm](docs/videos/pulse_race_550nm.mp4)**: a 14 fs pulse on the reference, the learned grid and the classical model, with the reference envelope peak dashed. Both 60 nm models use dispersion-optimized stencils, so the classical pulse is only 4.9 fs early and the learned one 1.7 fs; the large classical errors above come from sub-cell scattering, not propagation speed.
+
+![pulse race at 550 nm](docs/videos/pulse_race_550nm.gif)
+
 ## Repository layout
 
 | folder | contents |
