@@ -18,6 +18,7 @@ The classical model uses anisotropic subpixel smoothing and the same dispersion-
 |---|---|
 | Cell updates against a 20 nm grid | **76 times fewer** |
 | One lens-design iteration | 1.90 s against 124 s on the 20 nm grid (**65 times cheaper**) |
+| 350 iterations of a 16-layer lens | 11 min against 12 h on one GPU; objective on the 20 nm grid 0.709 to 0.716, against 0.721 when optimized directly on that grid (**within 2 %**) |
 | 14 SiN lenses designed on the learned grid | band-averaged focal intensity on the fine grid within 0.02 of the prediction |
 | 13 SiN lenses designed on the classical model | all over-predicted, by up to 0.10 |
 | Matched pairs, recomputed on the fine grid | the learned design is better in 12 of 12 |
