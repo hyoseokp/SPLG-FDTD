@@ -1,40 +1,63 @@
 # SPLG-FDTD: a structure-preserving learned Maxwell grid
 
-Code for **"Structure-preserving learned Maxwell solvers for three-dimensional inverse design"** by H. Park and Y. Park. The paper with its Supplementary Information is in [`paper/SPLG-FDTD.pdf`](paper/SPLG-FDTD.pdf).
+Code for **"Structure-preserving learned Maxwell solvers for three-dimensional inverse design"** by H. Park and Y. Park. The paper with its Supplementary Information is in [`paper/SPLG-FDTD.pdf`](paper/SPLG-FDTD.pdf) and on arXiv ([2612.15160](https://arxiv.org/abs/2612.15160)).
 
-SPLG-FDTD is a full-wave FDTD solver on a coarse 60 nm grid that is as accurate as a fine grid for silicon-nitride stacks, because it learns only what the coarse grid gets wrong. The discrete curl stays exact. A convolutional network corrects the metric (the Hodge operator) through Cholesky factors, so every output of the network keeps discrete Gauss laws, energy conservation, time reversibility and an exact discrete adjoint. Octant tensors are capped at the vacuum eigenvalue, which keeps the time step stable (CFL spectral radius 0.784 on held-out stacks).
+SPLG-FDTD is a full-wave FDTD solver on a coarse 60 nm grid. On a Yee grid the discrete curl is exact at any spacing, and the entire spatial discretization error arises in the metric (Hodge) operators. SPLG-FDTD keeps the curl and lets a convolutional network correct the electric metric through Cholesky factors. In lossless media the discrete Gauss laws, energy conservation, time reversibility, stability at a fixed time step and an exact discrete adjoint therefore hold for every output of the network.
 
-| | value |
+The network is trained on random dielectric structures with refractive indices up to 3.0. Mean error of the transmitted diffraction orders:
+
+| test set | classical 60 nm | PEDS 60 nm | **learned 60 nm** | 20 nm grid |
+|---|---|---|---|---|
+| 20 unseen structures | 23.8 % | 14.2 % | **6.2 %** | 7.8 % |
+| 20 structures with indices left out of the training (2.2 to 2.5) | 25.1 % | 13.9 % | **6.0 %** | 6.3 % |
+| 20 silicon structures (index 3.48) | 53.7 % | 38.0 % | **13.3 %** | 13.2 % |
+
+The classical model uses anisotropic subpixel smoothing and the same dispersion-optimized stencils, and the 20 nm grid is dispersion-corrected too. PEDS is a physics-enhanced deep surrogate ([Pestourie et al., 2023](https://doi.org/10.1038/s42256-023-00761-y)) that we trained on the same structures. The learned network also lowers the error in all 16 cases of oblique incidence that we tried and in a silicon S-bend (11.3 % to 1.2 %). Where the classical model is already accurate it can do harm, as in a silicon directional coupler (0.4 % to 3.1 %).
+
+| inverse design | |
 |---|---|
-| Cell updates against a 20 nm grid | **75.6 times fewer** |
-| Error of the transmitted diffraction orders on 48 unseen SiN stacks | **8.3 %** (classical 60 nm 20.4 %, dispersion-corrected 20 nm 13.0 %, 10 nm 3.2 %) |
-| One lens-design iteration | 1.90 s against 124 s on the 20 nm grid (65 times cheaper) |
-| Designed lenses, verified on a 20 nm grid | better than classical-grid designs in 12 of 12 matched pairs |
+| Cell updates against a 20 nm grid | **76 times fewer** |
+| One lens-design iteration | 1.90 s against 124 s on the 20 nm grid (**65 times cheaper**) |
+| 14 SiN lenses designed on the learned grid | band-averaged focal intensity on the fine grid within 0.02 of the prediction |
+| 13 SiN lenses designed on the classical model | all over-predicted, by up to 0.10 |
+| Matched pairs, recomputed on the fine grid | the learned design is better in 12 of 12 |
+
+For the lenses the network was trained on SiN stacks, including the dispersion of SiN. On 48 unseen stacks its error is 8.3 % (classical 60 nm 20.4 %, 20 nm grid 13.0 %).
 
 ![Figure 1](docs/figures/fig1_concept_master.png)
 
 ## How it works
 
 1. **Exact topology.** The fields live on the edges and faces of a Yee cell. The curl *C* and its transpose only add the four values around a face or an edge with signs ±1, with no lengths in them, so they carry no discretization error at any grid size.
-2. **A wider metric stencil.** The diagonal Hodge of the standard Yee grid gives a 14 % phase-velocity error in SiN at 60 nm. Fixed 25-point stencils *K*<sub>0</sub>, *N*<sub>0</sub> bring it to 0.22 %.
-3. **Sub-cell structure through octant tensors.** Each node owns eight octant permittivity tensors (anisotropic subpixel smoothing of the 20 nm voxels inside the cell: arithmetic mean of the permittivity parallel to the interface, harmonic mean normal to it). A 3D CNN with 453,171 parameters reads a 4×4×4 voxel window and the 48 classical tensor entries and corrects their Cholesky factors: *T*′ = (*L* + Δ*L*)(*L* + Δ*L*)<sup>T</sup>. Two Lorentz poles with a symmetric coupling stencil *M* keep the dispersion of SiN passive.
-4. **Assembly.** *K* = *S K*<sub>0</sub> *S* + *O*, with *S* the learned diagonal and *O* the learned couplings of the octants.
-5. **Training through the solver.** The network is trained end to end through 1,547 steps of the 60 nm solver against Richardson-extrapolated references, (4 *o*<sub>10</sub> − *o*<sub>20</sub>)/3, on 432 random stacks. The gradient comes from time-reversed field reconstruction, which records only the boundary planes.
+2. **A wider metric stencil.** At 3.5 cells per wavelength the diagonal metric of the standard Yee grid gives a phase-velocity error of up to 13 %. One pair of fixed 25-point stencils *K*<sub>0</sub>, *N*<sub>0</sub>, fitted jointly for indices from 1 to 3.5, keeps it below 0.4 %.
+3. **Sub-cell structure through octant tensors.** Each node owns eight octant permittivity tensors (anisotropic subpixel smoothing of the 20 nm voxels inside the cell: arithmetic mean of the permittivity parallel to the interface, harmonic mean normal to it). A 3D CNN with 4.5 × 10<sup>5</sup> parameters reads the permittivity in a 4×4×4 voxel window and the 48 classical tensor entries and corrects their Cholesky factors: *T*′ = (*L* + Δ*L*)(*L* + Δ*L*)<sup>T</sup>. The correction vanishes in uniform media, and every tensor is capped at its value in vacuum.
+4. **Assembly.** *K* = *S K*<sub>0</sub> *S* + *O*, with *S* the learned diagonal and *O* the learned couplings of the octants. *K* is symmetric and positive for every output of the network, and the cap and the bounds on the two stencils keep the time step stable.
+5. **Training through the solver.** The network is trained end to end through all time steps of the 60 nm solver with the exact discrete adjoint, on 168 random structures against Richardson-extrapolated references, (4 *o*<sub>10</sub> − *o*<sub>20</sub>)/3. This takes 80 minutes on one RTX 5080.
+6. **SiN lenses.** Two Lorentz poles with a symmetric coupling stencil *M* add the dispersion of SiN and keep the medium passive. The network for the lenses is trained on 432 SiN stacks. Its stencils do not satisfy the bound that proves stability for every output, so stability was checked on individual structures. The design gradient comes from time-reversed field reconstruction, which records only the boundary planes.
 
 ## Figures
 
-| | |
-|---|---|
-| ![](docs/figures/fig2_dispersion.png) | ![](docs/figures/fig3_accuracy.png) |
-| ![](docs/figures/fig4_cost.png) | ![](docs/figures/fig5_design.png) |
-| ![](docs/figures/fig6_focus.png) | ![](docs/figures/fig7_layers.png) |
-| ![](docs/figures/fig8_scaling.png) | |
+**One pair of stencils removes the coarse-grid dispersion in media of index 1 to 3.5.**
+
+![Figure 2](docs/figures/fig2_general.png)
+
+**One trained network corrects the 60 nm grid on structures and materials outside its training.**
+
+![Figure 3](docs/figures/fig3_general.png)
+
+**The gradient is exact, needs no stored field history and costs far less than on the fine grid.**
+
+![Figure 4](docs/figures/fig4_cost.png)
+
+**Lenses designed on the learned grid perform as predicted, and lenses designed on the classical model do not.**
+
+![Figure 5](docs/figures/fig5_volumetric.png)
 
 ## Field videos
 
 Fields above the exit plane are each solver's exit field propagated by the angular spectrum onto a common 10 nm display grid, so every panel has the same resolution and differs only in the solver. Click a title for the MP4.
 
-**[Held-out stack 240, 420 nm](docs/videos/stack_fields_420nm.mp4)**: reference (Richardson 10/20 nm), learned 60 nm and classical 60 nm (top) and their differences from the reference on a 0.3× colour range (bottom). Relative error above the exit plane: 8% learned, 45% classical. This stack has the largest classical–learned gap of the 48 held-out stacks.
+**[Held-out SiN stack 240, 420 nm](docs/videos/stack_fields_420nm.mp4)**: reference (Richardson 10/20 nm), learned 60 nm and classical 60 nm (top) and their differences from the reference on a 0.3× colour range (bottom). Relative error above the exit plane: 8% learned, 45% classical. This stack has the largest classical–learned gap of the 48 held-out stacks.
 
 ![stack 240 at 420 nm](docs/videos/stack_fields_420nm.gif)
 
@@ -54,8 +77,8 @@ Fields above the exit plane are each solver's exit field propagated by the angul
 | [`code/general/`](code/general) | random dielectric structures, oblique incidence, waveguide devices and the comparison with PEDS |
 | [`code/_closure_sin/`](code/_closure_sin) | trained SiN correction network (`closure.pt`) and its training arguments |
 | [`paper/SPLG-FDTD.pdf`](paper/SPLG-FDTD.pdf) | the paper and its Supplementary Information |
-| [`paper/figdata/`](paper/figdata) | the records every figure is drawn from |
-| [`docs/figures/`](docs/figures) | rendered figures |
+| [`paper/figdata/`](paper/figdata) | the records the figures of arXiv v1 are drawn from |
+| [`docs/figures/`](docs/figures) | rendered figures of the paper |
 
 Key modules in `code/`:
 
@@ -69,7 +92,7 @@ Key modules in `code/`:
 | `design_lens_d4.py`, `design_lens_d4_dist.py` | lens inverse design on the learned grid, one GPU or several |
 | `verify_lens_d4.py`, `lens_metrics.py` | fine-grid verification and lens metrics |
 | `lens_eval.py` | isolated-aperture Rayleigh-Sommerfeld focus |
-| `figstyle.py`, `fig*.py` | figure style and the figures of the paper |
+| `figstyle.py`, `fig*.py` | figure style and the figures of arXiv v1 |
 
 Modules in `code/general/`, which use the kernels above unchanged:
 
@@ -136,9 +159,11 @@ python held_orders.py DATA orders.npz learned=RUN peds=peds/corrected_0
 
 `held_orders.py` takes a folder as a PEDS run if its path contains `peds` in lower case.
 
-The reference data set and the design runs are not in this repository, except the few records the figures need (`runs_pod/`, `tmp/`).
+The reference data, the network trained on random structures and the design runs are not in this repository, except the few records the figures need (`runs_pod/`, `tmp/`).
 
 ## Reproducing the figures
+
+These scripts draw the figures of the first arXiv version, which covers the SiN stacks and lenses. The scripts for the figures shown above are not in this repository.
 
 ```bash
 cd code
