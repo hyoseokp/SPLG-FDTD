@@ -51,6 +51,7 @@ Fields above the exit plane are each solver's exit field propagated by the angul
 | folder | contents |
 |---|---|
 | [`code/`](code) | solver, data generation, training, lens design and evaluation, tests, figure scripts |
+| [`code/general/`](code/general) | random dielectric structures, oblique incidence, waveguide devices and the comparison with PEDS |
 | [`code/_closure_sin/`](code/_closure_sin) | trained SiN correction network (`closure.pt`) and its training arguments |
 | [`paper/SPLG-FDTD.pdf`](paper/SPLG-FDTD.pdf) | the paper and its Supplementary Information |
 | [`paper/figdata/`](paper/figdata) | the records every figure is drawn from |
@@ -69,6 +70,21 @@ Key modules in `code/`:
 | `verify_lens_d4.py`, `lens_metrics.py` | fine-grid verification and lens metrics |
 | `lens_eval.py` | isolated-aperture Rayleigh-Sommerfeld focus |
 | `figstyle.py`, `fig*.py` | figure style and the figures of the paper |
+
+Modules in `code/general/`, which use the kernels above unchanged:
+
+| module | role |
+|---|---|
+| `solver.py` | solver for any lossless dielectric volume: arbitrary source profiles, Bloch-periodic or absorbing lateral faces, discrete adjoint, classical 60 nm model |
+| `closure.py` | the correction network, which reads the permittivity itself and gives zero correction in homogeneous media |
+| `structures.py`, `gen_data.py` | random structures of refractive index up to 3.6 and their 20 nm and 10 nm reference data |
+| `train.py` | training through the solver |
+| `cases.py`, `waveguide.py` | oblique incidence and waveguide devices (couplers, bends, freeform regions), guided modes, mode source and modal amplitudes |
+| `evaluate.py`, `rcwa1d.py` | errors on unseen structures, unseen indices and silicon, under oblique incidence, for waveguides and against rigorous coupled-wave analysis |
+| `peds.py`, `run_peds.py` | physics-enhanced deep surrogate ([Pestourie et al., 2023](https://doi.org/10.1038/s42256-023-00761-y)) trained on the same data, with its parameter sweep |
+| `held_orders.py` | diffraction orders and errors of all models on the same test structures |
+| `sin_per_wavelength.py` | the same network on the held-out SiN stacks, one run per wavelength |
+| `fit_stencils.py`, `k0n0_60_0.42.json` | stencils for media of index 1 to 3.5 with the stability bound |
 
 ## Quick start
 
@@ -96,6 +112,29 @@ python design_lens_d4.py RUN/closure.pt LENS --material sin --layers 16 --H 1920
 python verify_lens_d4.py LENS --richardson
 python lens_metrics.py LENS
 ```
+
+Random dielectric structures, waveguides and PEDS:
+
+```bash
+cd code/general
+python test_general.py                       # solver, adjoint and network checks; also test_bloch.py, test_waveguide.py, test_stability.py
+# 1. reference data: 168 training structures, then 20 test structures of each kind
+python gen_data.py DATA train 0 58 2
+python gen_data.py DATA train 60 110 2
+python gen_data.py DATA train 900000 20 2    # unseen structures
+python gen_data.py DATA gap 910000 20 2      # unseen indices, 2.2 to 2.5
+python gen_data.py DATA si 920000 20 2       # silicon
+python cases.py bloch CASES                  # oblique incidence
+python cases.py guide CASES                  # waveguide devices
+# 2. train the correction network and evaluate it
+python train.py DATA RUN --iters 4000
+python evaluate.py RUN DATA CASES eval.json
+# 3. train PEDS on the same data and compare on the same test structures
+python run_peds.py DATA peds
+python held_orders.py DATA orders.npz learned=RUN peds=peds/corrected_0
+```
+
+`held_orders.py` takes a folder as a PEDS run if its path contains `peds` in lower case.
 
 The reference data set and the design runs are not in this repository, except the few records the figures need (`runs_pod/`, `tmp/`).
 
