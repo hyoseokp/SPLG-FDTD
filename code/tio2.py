@@ -16,7 +16,7 @@ eps_edge(w) = eps_inf_edge + W_edge (eps_TiO2(w) - eps_inf_TiO2), W_edge the mea
   fit_poles             discrete pole fit for a grid
   reference_edges       per-edge eps_inf and pole weights on a 20 or 10 nm grid
   octants_diag          octant tensors reproducing given per-edge diagonals (no couplings)
-  coarse_classical      60 nm octant tensors of eps_inf and per-edge pole weights: Kottke average linearized at
+  coarse_classical      60 nm octant tensors of eps_inf and per-edge pole weights: subpixel smoothing linearized at
                         the mid-band TiO2 permittivity, eps_eff(eps_T) = eps_K(eps_ref) + B (eps_T - eps_ref)
   random_tio2           random voxel densities (3D fields, multilayers, sidewalls, lattices)
 """
@@ -164,7 +164,7 @@ def octants_diag(kx, ky, kz):
 def coarse_classical(rho, H_nm, eps_inf_tio2, P):
     """Octant tensors (B, P, 8, 6, N, N) of eps_inf and per-edge pole weights (Wx, Wy, Wz) of the 60 nm grid.
     For every octant (30 nm cube, 3x3x3 cells of the 10 nm raster): mean eps, mean 1/eps and mean normal at the
-    mid-band permittivity eps_ref, the Kottke tensor eps_K and its slope B = f (I - nn) + <rho / eps^2> / <1/eps>^2 nn
+    mid-band permittivity eps_ref, the subpixel-smoothed tensor eps_K and its slope B = f (I - nn) + <rho / eps^2> / <1/eps>^2 nn
     with respect to eps_TiO2; eps_inf_eff = eps_K + B (eps_inf_TiO2 - eps_ref) (positive definite, >= I up to the
     concavity of the harmonic mean), and the pole weight of an edge is the mean diagonal B over its 8 triplets.
     rho: (B, Z, n, n) voxels of 20 nm."""
@@ -324,7 +324,7 @@ def coarse_classical_fast(rho, H_nm, eps_inf_tio2, P, sigma=0.5):
 def coarse_classical_vox(rho, H_nm, eps_inf_tio2, P, sigma=0.5):
     """coarse_classical computed directly on the 20 nm voxels of the slab (no 10 nm raster, no background layers):
     exact octant means of eps, 1/eps, rho and rho/eps^2 (separable 2/3, 1/3 weights), mean normals of the
-    Gaussian-smoothed density (sigma in voxels), Kottke tensor and slope, embedded in the whole grid of P node
+    Gaussian-smoothed density (sigma in voxels), subpixel-smoothed tensor and slope, embedded in the whole grid of P node
     planes (silica below the slab, air above). rho: (B, Z, n, n), Z = H / 20."""
     eps_ref = float(n_sellmeier(LAMBDA_REF_NM) ** 2)
     B_, Z, n, _ = rho.shape

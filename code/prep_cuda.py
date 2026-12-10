@@ -2,7 +2,7 @@
 with hand-written backward passes:
 
   classical(rho, sm)  octant means of eps, 1/eps, rho, rho/eps^2 and of the gradient of the smoothed density sm over
-                      the 2 x 2 x 2 voxels of every octant (weights 2/3, 1/3), normal, Kottke tensor and its inverse,
+                      the 2 x 2 x 2 voxels of every octant (weights 2/3, 1/3), normal, subpixel-smoothed tensor and its inverse,
                       pole slope; written straight into the whole-grid octant tensors T (B, P, 8, 6, N, N) and the
                       slope diagonals Bd (B, P, 8, 3, N, N) (same model as tio2.coarse_classical_vox);
   corrected(T, d)     Cholesky-factor corrections of the octant tensors by the closure output d, scaled to
@@ -31,7 +31,7 @@ __device__ __forceinline__ REAL s6(const REAL* m, int a, int b) {   // entry (a,
     return m[lo == 0 ? (hi == 1 ? 3 : 4) : 5];
 }
 
-// ---------------- classical Kottke model ----------------
+// ---------------- classical model: anisotropic subpixel smoothing ----------------
 // voxel fields at (z, y, x): e, 1/e, rho, rho/e^2, grad(sm) (central, periodic in x, y; replicated ends in z)
 struct Vox { REAL f[7]; };
 __device__ __forceinline__ void voxel(const REAL* rho, const REAL* sm, int b, int z, int y, int x, int Z, int n, int ny, REAL c, REAL ebg, REAL* f) {
@@ -60,7 +60,7 @@ __device__ void oct_means(const REAL* rho, const REAL* sm, int b, int kz, int J,
         for (int q = 0; q < 7; ++q) a[q] += w * f[q];
     }
 }
-// Kottke tensor E (6), its inverse K (6) and the slope Bt (6) from the octant means a = (e, 1/e, rho, rho/e^2, g)
+// subpixel-smoothed tensor E (6), its inverse K (6) and the slope Bt (6) from the octant means a = (e, 1/e, rho, rho/e^2, g)
 __device__ void kottke(const REAL* a, REAL dE, REAL* nv, REAL* E, REAL* K, REAL* Bt, bool* ok) {
     REAL g2 = a[4]*a[4] + a[5]*a[5] + a[6]*a[6];
     REAL nn = sqrt(g2 > (REAL)1e-24 ? g2 : (REAL)1e-24);

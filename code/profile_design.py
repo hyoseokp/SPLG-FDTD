@@ -61,7 +61,7 @@ GROUPS = [("fe1", "solver: E half step (curl H, - M sum J)"), ("fe2", "solver: E
           ("o3a", "adjoint: octant O^T and dOD"), ("adeam", "adjoint: pole transpose (M e), dW"),
           ("jsubam", "adjoint: J subtraction transpose (M gbar)"), ("mst", "adjoint: M t"),
           ("a3a", "adjoint: curl E^T (+CPML)"), ("a3b", "adjoint: curl E^T (+CPML)"), ("a1a", "adjoint: curl H^T (+CPML)"),
-          ("a1b", "adjoint: curl H^T (+CPML)"), ("kot", "prep: classical Kottke (fused)"), ("corr", "prep: closure Cholesky (fused)"),
+          ("a1b", "adjoint: curl H^T (+CPML)"), ("kot", "prep: subpixel smoothing (fused)"), ("corr", "prep: network Cholesky (fused)"),
           ("implicit_gemm", "prep: CNN convolutions"), ("nchwToNhwc", "prep: CNN convolutions"), ("nhwcToNchw", "prep: CNN convolutions"),
           ("Gelu", "prep: CNN convolutions"), ("Replication", "prep: CNN input padding"), ("fft", "prep: Gaussian smoothing (FFT)"),
           ("Memcpy HtoD", "record: host <-> device copies"), ("Memcpy DtoH", "record: host <-> device copies"),

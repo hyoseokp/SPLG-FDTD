@@ -69,8 +69,8 @@ fs.letter(fig, 1, 45.5, "a")
 ax = fs.axes_mm(fig, XS[3], B, W, H)
 R = Fm["results"]["slab 3840"]
 lam = Fm["lambdas"]
-for k, col, ls, m, lab in (("plain 20 nm", fs.HOST, "--", "o", "plain 20"), ("corrected 20 nm", fs.HOST, "-", "o", "fitted 20"),
-                           ("plain 10 nm", fs.REF, "--", "s", "plain 10"), ("corrected 10 nm", fs.REF, "-", "s", "fitted 10"),
+for k, col, ls, m, lab in (("plain 20 nm", fs.HOST, "--", "o", "standard 20"), ("corrected 20 nm", fs.HOST, "-", "o", "corrected 20"),
+                           ("plain 10 nm", fs.REF, "--", "s", "standard 10"), ("corrected 10 nm", fs.REF, "-", "s", "corrected 10"),
                            ("corrected Richardson", fs.INK, "-", "^", "Richardson")):
     ax.semilogy(lam, np.abs(R[k]["phase_deg"]).clip(0.02), ls, color=col, marker=m, ms=2.2, lw=0.8, label=lab)
 ax.set(xlabel="Wavelength (nm)", ylabel="Phase error (degrees)", xlim=(415, 675), ylim=(0.01, 3000))

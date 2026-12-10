@@ -85,7 +85,7 @@ ax.plot([nx + 2 * v, cx - 2 * V], [ny + 2 * v, cy + 2 * V], color=PUR, lw=0.7, l
 ax.plot([nx + 2 * v, cx - 2 * V], [ny - 2 * v, cy - 2 * V], color=PUR, lw=0.7, ls=(0, (2, 2)))
 ax.text(cx, cy - 2 * V - 0.22, "초록 칸: 옥턴트 (노드 주변 30 nm, 3차원에서는 8개)", fontsize=9.6, color=TEAL, ha="center", va="center")
 box(ax, 4.45, 2.72, 2.6, 0.62, ["입력 A  복셀 창", "4×4×4 = 64개 값"], fc=PUR_BG, ec=PUR, size=10.5)
-box(ax, 4.45, 1.98, 2.6, 0.62, ["입력 B  고전(Kottke) 텐서", "옥턴트 8 × 성분 6 = 48개 값"], fc=GRAY_BG, ec=MUTED, size=10.5)
+box(ax, 4.45, 1.98, 2.6, 0.62, ["입력 B  고전(서브픽셀 평활화) 텐서", "옥턴트 8 × 성분 6 = 48개 값"], fc=GRAY_BG, ec=MUTED, size=10.5)
 # CNN
 box(ax, 7.55, 4.55, 1.15, 0.7, ["3D CNN", "노드마다"], fc=PUR_BG, ec=PUR, size=11.5)
 arrow(ax, (cx + 2 * V + 0.12, cy), (7.5, cy), color=PUR)

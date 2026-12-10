@@ -150,7 +150,7 @@ def reference_edges(rho, dx_nm, eps_inf_sin):
 # ----------------------------------------------------------------------------- coarse classical (60 nm)
 def coarse_classical_fast(rho, eps_inf_sin, P, sigma=0.5):
     """60 nm octant tensors (B, P, 8, 6, N, N) of eps_inf and per-edge pole weights (Wx, Wy, Wz): octant means of the
-    voxels with SiO2 gap fill, Kottke tensor linearized at the mid-band SiN permittivity (prep_cuda.classical), silica
+    voxels with SiO2 gap fill, subpixel-smoothed tensor linearized at the mid-band SiN permittivity (prep_cuda.classical), silica
     outside the stack up to the cladding top, air above."""
     import prep_cuda
     import yee3d_torch as yt

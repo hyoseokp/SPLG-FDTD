@@ -27,7 +27,7 @@ rel = lambda a, b: float((a - b).abs().max() / b.abs().max())
 
 
 def classical_vox(rho, eps_inf_sin, P, sigma=0.5):
-    """Reference of sin.coarse_classical_fast: octant means on the voxels, Kottke tensor and slope, silica gap fill and cladding, air above."""
+    """Reference of sin.coarse_classical_fast: octant means on the voxels, subpixel-smoothed tensor and slope, silica gap fill and cladding, air above."""
     eps_ref, bg = sin.eps_ref(), cm.EPS_SIO2
     B_, Z, n, _ = rho.shape
     NS, N = Z // 3, n // 3

@@ -2,7 +2,7 @@
 
   random_volumes      random densities rho (B, 72, N, N) on 10 nm voxels, in five families: 3D random fields,
                       multilayers, tapered or slanted sidewalls, extruded patterns, lattices of posts and holes
-  octant_tensors      classical coarse-grid Hodge: full-tensor (Kottke) average of every octant of every node,
+  octant_tensors      classical coarse-grid Hodge: full-tensor subpixel smoothing of every octant of every node,
                       (B, P, 8, 6, N, N) for the whole 60 nm grid, entries [xx, yy, zz, xy, xz, yz]
   reference_maps      diagonal anisotropic permittivity of the reference grids (20, 10 nm) at the Yee positions,
                       the 3D form of the convention of the extruded layers

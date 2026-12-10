@@ -37,8 +37,8 @@ rows += [r"\bottomrule", r"\end{tabular}"]
 F = json.load(open(ROOT / "tmp" / "sin" / "film_tmm.json"))
 lam = F["lambdas"]
 R = F["results"]["slab 3840"]
-names = (("plain 20 nm", r"Plain \SI{20}{\nano\metre}"), ("plain 10 nm", r"Plain \SI{10}{\nano\metre}"), ("plain Richardson", "Plain Richardson"),
-         ("corrected 20 nm", r"Fitted \SI{20}{\nano\metre}"), ("corrected 10 nm", r"Fitted \SI{10}{\nano\metre}"), ("corrected Richardson", "Fitted Richardson"))
+names = (("plain 20 nm", r"Standard \SI{20}{\nano\metre}"), ("plain 10 nm", r"Standard \SI{10}{\nano\metre}"), ("plain Richardson", "Standard, extrapolated"),
+         ("corrected 20 nm", r"Corrected \SI{20}{\nano\metre}"), ("corrected 10 nm", r"Corrected \SI{10}{\nano\metre}"), ("corrected Richardson", "Corrected, extrapolated"))
 num = lambda v, d: (f"$-${abs(v):.{d}f}" if v < 0 else f"{v:.{d}f}")
 rows = [r"\begin{tabular}{l" + "c" * len(lam) + "}", r"\toprule", r"$\lambda$ (nm) & " + " & ".join(f"{v:.0f}" for v in lam) + r"\\", r"\midrule",
         r"\multicolumn{" + str(len(lam) + 1) + r"}{l}{Phase error (degrees)}\\"]

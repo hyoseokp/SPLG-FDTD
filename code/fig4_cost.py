@@ -98,9 +98,9 @@ fig = fs.figure(48)
 ax = fs.axes_mm(fig, 35, 9.5, 44, 33)
 E = V["exact"]
 rows = [("solver, adjoint", E["forward"], max([E["grad_tensors"], *E["grad_pole_weights"]])),
-        ("reverse reconstruction", None, max([E["reverse_grad_tensors"], *E["reverse_grad_pole_weights"]])),
-        ("Kottke kernel", max(P["kottke_T"], P["kottke_W"]), P["kottke_grad"]),
-        ("closure kernel", P["closure_out"], max(P["closure_grad_T"], P["closure_grad_d"]))]
+        ("time-reversed reconstruction", None, max([E["reverse_grad_tensors"], *E["reverse_grad_pole_weights"]])),
+        ("subpixel smoothing", max(P["kottke_T"], P["kottke_W"]), P["kottke_grad"]),
+        ("correction network", P["closure_out"], max(P["closure_grad_T"], P["closure_grad_d"]))]
 y = np.arange(len(rows))[::-1]
 for yi, (lab, f, g) in zip(y, rows):
     if f is not None:

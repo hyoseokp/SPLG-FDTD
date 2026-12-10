@@ -384,7 +384,7 @@ def draw_panel_d(canvas):
     # -----------------------------------------------------------------
     # STAGE 1 (LEFT): 3D CNN CLOSURE (x: 0.12 .. 3.88)
     # -----------------------------------------------------------------
-    canvas.text(2.00, 3.94, "3D CNN closure (once per run; trained offline)",
+    canvas.text(2.00, 3.94, "3D CNN correction (once per run; trained offline)",
                 ha="center", va="top", fontsize=FONT - 0.15, fontweight="bold", color=K)
     box(canvas, 0.12, 2.22, 3.76, 1.56, fc="white", ec=BLUE, lw=0.9, z=1)
 
@@ -410,7 +410,7 @@ def draw_panel_d(canvas):
     box(canvas, vx0, vy0, vsz, vsz, fc="none", ec=K, lw=0.7, z=4)
     canvas.text(vx0 + vsz / 2, vy0 - 0.08, r"20 nm voxels $\rho$", ha="center", va="top", fontsize=FONT - 0.65, color=K)
 
-    # 1b. Parallel input stems: 4^3 conv (top) + Kottke (bottom)
+    # 1b. Parallel input stems: 4^3 conv (top) + subpixel smoothing (bottom)
     c1x, c1y, c1w, c1h = 1.13, 3.18, 0.46, 0.30
     box(canvas, c1x, c1y, c1w, c1h, fc=BLUE_PALE, ec=BLUE, lw=0.55, z=2)
     canvas.text(c1x + c1w / 2, c1y + c1h * 0.66, r"$4^3$ conv", ha="center", va="center", fontsize=FONT - 0.85, color=K, zorder=4)
@@ -418,7 +418,8 @@ def draw_panel_d(canvas):
 
     c2x, c2y, c2w, c2h = 1.13, 2.66, 0.46, 0.30
     box(canvas, c2x, c2y, c2w, c2h, fc="#F6F6F4", ec=GREY, lw=0.55, z=2)
-    canvas.text(c2x + c2w / 2, c2y + c2h / 2, "Kottke", ha="center", va="center", fontsize=FONT - 0.8, color=K, zorder=4)
+    canvas.text(c2x + c2w / 2, c2y + c2h * 0.69, "subpixel", ha="center", va="center", fontsize=FONT - 0.95, color=K, zorder=4)
+    canvas.text(c2x + c2w / 2, c2y + c2h * 0.29, "smoothing", ha="center", va="center", fontsize=FONT - 0.95, color=K, zorder=4)
 
     arrow(canvas, (vx0 + vsz + 0.015, vy0 + vsz * 0.78), (c1x - 0.015, c1y + c1h / 2), color=K, lw=0.55, scale=4.2)
     arrow(canvas, (vx0 + vsz + 0.015, vy0 + vsz * 0.24), (c2x - 0.015, c2y + c2h / 2), color=K, lw=0.55, scale=4.2)
@@ -523,7 +524,7 @@ def draw_panel_d(canvas):
     elbow(canvas, [(sx0 - 0.03, ya), (3.98, ya), (3.98, 2.31), (0.975, 2.31), (0.975, 2.605)], color=ADJ, lw=0.95, scale=5.5, r=0.10)
     canvas.text(2.45, 2.33, "to the voxels, through the fixed network", ha="center", va="bottom",
                 fontsize=FONT - 1.0, color=ADJ, zorder=7)
-    canvas.text(4.80, 3.90, "exact discrete adjoint (reverse reconstruction)\n" + r"$\Rightarrow\ \partial J/\partial\rho$ on every voxel of the lens",
+    canvas.text(4.80, 3.90, "exact discrete adjoint (time-reversed reconstruction)\n" + r"$\Rightarrow\ \partial J/\partial\rho$ on every voxel of the lens",
                 ha="center", va="top", fontsize=FONT - 0.8, color=ADJ, linespacing=1.2)
     canvas.text(4.80, 2.52, r"design $\rho$, 16 layers (4 shown)", ha="center", va="top", fontsize=FONT - 1.1, color=GREY)
     return dict(tens_x=ex0 + esz / 2, cnn_bottom=2.22, J_x=rx + rw / 2, J_bottom=ry)
@@ -571,7 +572,7 @@ def draw_panel_d_leapfrog(g, d):
     tx, cb, jx, jb = d["tens_x"], d["cnn_bottom"] + DY - LF, d["J_x"], d["J_bottom"] + DY - LF
     bx, by, bw, bh = 0.12, 1.90 - LF - EXTRA, 5.50, 2.22 + LF + EXTRA
     box(g, bx, by, bw, bh, fc="white", ec=K, lw=0.75, z=1)
-    g.text(bx + bw, by + bh + 0.20, "60 nm Hodge leapfrog (1,547 time steps, fused CUDA)", ha="right", va="top",
+    g.text(bx + bw, by + bh + 0.20, "60 nm FDTD leapfrog (1,547 time steps, fused CUDA)", ha="right", va="top",
            fontsize=FONT - 0.1, fontweight="bold", color=K)
 
     # fields of one step on a 2 x 2 x 2 lattice (3 x 3 x 3 nodes), from a smooth analytic E

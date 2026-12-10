@@ -1,5 +1,5 @@
 """D4 images of the coarse solver inputs (train_sin.d4_volume / d4_inputs): the classical model of the image of a random
-SiN stack under every element of D4 must equal the image of the classical model (the Kottke kernel is equivariant),
+SiN stack under every element of D4 must equal the image of the classical model (the subpixel-smoothing kernel is equivariant),
 and g^-1 g must be the identity. usage: python test_sin_d4.py"""
 import os
 
