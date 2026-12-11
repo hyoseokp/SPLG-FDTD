@@ -1,7 +1,8 @@
 """Focal fields of a D4 lens design for the figures, from exit_quarter_<dx>nm.npz: intensity in the x-z plane through the
 axis and in the focal plane at chosen wavelengths (angular spectrum of the aperture field, as lens_metrics.py), normalized
-by the focal intensity of the ideal lossless lens at that wavelength. Output: DESIGN_DIR/focus_maps_<dx>nm.npz.
-usage: python focus_maps.py DESIGN_DIR [dx_nm=20] [lam_nm=450,550,650]"""
+by the focal intensity of the ideal lossless lens at that wavelength. Output: DESIGN_DIR/focus_maps_<dx>nm.npz, or focus_maps_<dx>nm_wide.npz
+if the half width of the maps is given.
+usage: python focus_maps.py DESIGN_DIR [dx_nm=20] [lam_nm=450,550,650] [half_width_um=2.5]"""
 import json
 import sys
 from pathlib import Path
@@ -32,7 +33,9 @@ kx = 2 * np.pi * np.fft.fftfreq(pad, h)
 KK = torch.tensor(np.add.outer(kx ** 2, kx ** 2), device=dev, dtype=torch.float64)
 shift = torch.tensor(np.exp(-1j * kx * h / 2), device=dev, dtype=torch.complex64)
 c0 = pad // 2
-xw, zw = int(round(2.5 / h)), 21
+half = float(sys.argv[4]) if len(sys.argv) > 4 else 2.5
+name = f"focus_maps_{dx}nm" + ("_wide" if len(sys.argv) > 4 else "") + ".npz"
+xw, zw = int(round(half / h)), 21
 zs = np.linspace(GAP + 0.1, 2 * f, 121) - GAP                              # from the exit plane
 ax_ = (np.arange(-xw, xw + 1)) * h
 res = dict(lam_nm=[], x=ax_, z=zs + GAP, NA=NA, f=f, D=a["diam_um"], H=a["H"], layers=a["layers"])
@@ -59,5 +62,5 @@ for L0 in want:
     XZ.append(np.stack([(go(Fk, float(dz))[c0, c0 - xw:c0 + xw + 1].abs() ** 2 / 1.444 / I0).cpu().numpy() for dz in zs]))
     XY.append((go(Fk, zf)[c0 - xw:c0 + xw + 1, c0 - xw:c0 + xw + 1].abs() ** 2 / 1.444 / I0).cpu().numpy())
     res["lam_nm"].append(float(lam[i]))
-np.savez_compressed(D / f"focus_maps_{dx}nm.npz", XZ=np.array(XZ), XY=np.array(XY), **{k: np.array(v) for k, v in res.items()})
-print("saved", D / f"focus_maps_{dx}nm.npz", [round(float(v[np.unravel_index(v.argmax(), v.shape)]), 3) for v in XY])
+np.savez_compressed(D / name, XZ=np.array(XZ), XY=np.array(XY), **{k: np.array(v) for k, v in res.items()})
+print("saved", D / name, [round(float(v[np.unravel_index(v.argmax(), v.shape)]), 3) for v in XY])

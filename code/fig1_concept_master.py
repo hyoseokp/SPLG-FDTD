@@ -9,12 +9,14 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.colors import ListedColormap, to_rgb
-from matplotlib.patches import ConnectionPatch, Ellipse, FancyArrowPatch, Polygon, Rectangle
+from matplotlib.collections import LineCollection
+from matplotlib.colors import LinearSegmentedColormap, ListedColormap, Normalize, to_rgb
+from matplotlib.patches import Ellipse, FancyArrowPatch, FancyBboxPatch, Polygon, Rectangle
 from matplotlib.path import Path as MPath
 from matplotlib.transforms import Affine2D
 import numpy as np
 import torch
+from scipy.ndimage import gaussian_filter
 
 # Paths
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,8 +104,10 @@ def elbow(ax, pts, color=K, lw=LW, scale=5.5, r=0.08, z=6, head=True):
                                  lw=lw, color=color, shrinkA=0, shrinkB=0, zorder=z))
 
 
-def box(ax, x, y, w, h, fc="white", ec=K, lw=LW, ls="-", z=2):
-    ax.add_patch(Rectangle((x, y), w, h, fc=fc, ec=ec, lw=lw, linestyle=ls, zorder=z))
+def box(ax, x, y, w, h, fc="white", ec=K, lw=LW, ls="-", z=2, r=0.0):
+    """Rectangle, with corners of radius r."""
+    kw = dict(fc=fc, ec=ec, lw=lw, linestyle=ls, zorder=z)
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle=f"round,pad=0,rounding_size={r}", **kw) if r else Rectangle((x, y), w, h, **kw))
 
 
 def frame(ax):
@@ -121,7 +125,6 @@ def letter(ax, s, x, y):
 # =========================================================================
 # ROW 1, PANEL (a): 16-layer SiN volumetric lens to scale
 # =========================================================================
-NV = 18          # voxels per side of the zoom (0.36 um, 6 x 6 coarse cells)
 VOX = 0.02
 
 
@@ -133,19 +136,6 @@ def lens_slice():
     full = np.concatenate([full[:, ::-1], full], 1)
     n = full.shape[-1]
     return full[:, n // 2].astype(float), n, L16["f"]
-
-
-def pick_patch(sl, n):
-    """18 x 18 window on the 3-voxel lattice, right half of the lens, with the most partly filled 60 nm cells."""
-    best = None
-    for z0 in range(0, sl.shape[0] - NV + 1, 3):
-        for x0 in range(n // 2 + 60, n // 2 + 230, 3):
-            p = sl[z0:z0 + NV, x0:x0 + NV]
-            fr = p.reshape(6, 3, 6, 3).mean((1, 3))
-            score = ((fr > 0.05) & (fr < 0.95)).sum() + 0.01 * p.mean()
-            if best is None or score > best[0]:
-                best = (score, z0, x0)
-    return best[1], best[2]
 
 
 def draw_lens(fig, W, Hfig, sl, n, f_len, rect):
@@ -180,142 +170,72 @@ def draw_lens(fig, W, Hfig, sl, n, f_len, rect):
     return ax, ext
 
 
-def voxels(cv, p, x, y, s, alpha=1.0, fine=True):
-    c = s / NV
-    for i in range(NV):
-        for j in range(NV):
-            if p[i, j] > 0.5:
-                cv.add_patch(Rectangle((x + j * c, y + i * c), c, c, fc=MAT, ec="none", alpha=alpha, zorder=3))
-    if fine:
-        for k in range(NV + 1):
-            cv.plot([x + k * c, x + k * c], [y, y + s], color="white" if alpha == 1 else LIGHT, lw=0.25, zorder=4)
-            cv.plot([x, x + s], [y + k * c, y + k * c], color="white" if alpha == 1 else LIGHT, lw=0.25, zorder=4)
-
-
-def coarse_lines(cv, x, y, s, lw=0.9, color=K):
-    c = s / 6
-    for k in range(7):
-        cv.plot([x + k * c, x + k * c], [y, y + s], color=color, lw=lw, zorder=5)
-        cv.plot([x, x + s], [y + k * c, y + k * c], color=color, lw=lw, zorder=5)
-
-
-def zoom_links(fig, ax, cv, px, pz, x, y, s):
-    """Marker box on the lens and two links to the zoom square."""
-    w = NV * VOX
-    ax.add_patch(Rectangle((px, pz), w, w, fc="none", ec=K, lw=0.6, zorder=6))
-    for (a, b) in (((px, pz + w), (x, y + s)), ((px, pz), (x, y))):
-        fig.add_artist(ConnectionPatch(a, b, coordsA="data", coordsB="data", axesA=ax, axesB=cv,
-                                       color=GREY_MID, lw=0.45, zorder=1))
-
-
-def dim(cv, x0, x1, y, label, above=True):
-    cv.annotate("", xy=(x0, y), xytext=(x1, y),
-                arrowprops=dict(arrowstyle="|-|", mutation_scale=1.6, lw=0.45, color=K, shrinkA=0, shrinkB=0))
-    cv.text((x0 + x1) / 2, y + (0.025 if above else -0.025), label, ha="center", va="bottom" if above else "top",
-            fontsize=FONT - 1.2)
-
-
-def tensor_glyphs(cv, p, x, y, s):
-    """Each 60 nm cell: shade by its SiN fraction and an ellipse along the interfaces inside it."""
-    c = s / 6
-    gz, gx = np.gradient(np.pad(p, 1, mode="edge"))
-    gz, gx = gz[1:-1, 1:-1], gx[1:-1, 1:-1]
-    for i in range(6):
-        for j in range(6):
-            b = p[3 * i:3 * i + 3, 3 * j:3 * j + 3]
-            f = b.mean()
-            cv.add_patch(Rectangle((x + j * c, y + i * c), c, c, fc=mix(MAT, 1 - 0.6 * f), ec="none", zorder=3))
-            G = np.array([[(gx[3*i:3*i+3, 3*j:3*j+3] ** 2).sum(), (gx * gz)[3*i:3*i+3, 3*j:3*j+3].sum()],
-                          [(gx * gz)[3*i:3*i+3, 3*j:3*j+3].sum(), (gz[3*i:3*i+3, 3*j:3*j+3] ** 2).sum()]])
-            ev, V = np.linalg.eigh(G)
-            an = 0.0 if ev[1] < 1e-9 else min(1.0, (ev[1] - ev[0]) / (ev[1] + 1e-9))
-            nrm = V[:, 1]
-            ang = np.degrees(np.arctan2(nrm[1], nrm[0])) + 90.0   # long axis along the interface
-            r = 0.36 * c
-            cv.add_patch(Ellipse((x + (j + 0.5) * c, y + (i + 0.5) * c), 2 * r, 2 * r * (1 - 0.55 * an), angle=ang,
-                                 fc="none", ec=BLUE, lw=0.7, zorder=6))
-
-
 def draw_panel_a(fig, cv, W, Hfig):
-    """16-layer lens to scale, and one patch of it on the 20 nm grid and on the 60 nm grid with a tensor per cell."""
+    """16-layer lens to scale."""
     letter(cv, "a", 0.04, 5.96)
     sl, n, f_len = lens_slice()
-    z0, x0 = pick_patch(sl, n)
-    ax, ext = draw_lens(fig, W, Hfig, sl, n, f_len, [0.36 / W, (4.30 + DY - SHIFT) / Hfig, 1.12 / W, 1.56 / Hfig])
-    p = sl[z0:z0 + NV, x0:x0 + NV]
-    x, s = 1.80, 0.56
-    yt, yb = 5.22, 4.50
-    voxels(cv, p, x, yt, s)
-    cv.add_patch(Rectangle((x, yt), s, s, fc="none", ec=K, lw=0.6, zorder=6))
-    tensor_glyphs(cv, p, x, yb, s)
-    coarse_lines(cv, x, yb, s, lw=0.6)
-    zoom_links(fig, ax, cv, -ext + x0 * VOX, z0 * VOX, x, yt, s)
-    cv.text(x + s / 2, yt + s + 0.03, "20 nm grid", ha="center", va="bottom", fontsize=FONT - 1.0)
-    arrow(cv, (x + s / 2, yt - 0.02), (x + s / 2, yb + s + 0.02), color=GREY, lw=0.7, scale=4.5)
-    cv.text(x + s / 2 + 0.05, (yt + yb + s) / 2, "3× coarser", ha="left", va="center", fontsize=FONT - 1.0,
-            color=GREY, fontweight="bold")
-    cv.text(x + s / 2, yb - 0.04, "60 nm grid, " + r"$T_o$" + " per cell\n27× fewer cells", ha="center", va="top",
-            fontsize=FONT - 1.0, linespacing=1.15)
+    draw_lens(fig, W, Hfig, sl, n, f_len, [0.36 / W, (4.30 + DY - SHIFT) / Hfig, 1.12 / W, 1.56 / Hfig])
 
 
 # =========================================================================
-# ROW 1, PANEL (b): 3D Yee cell (minimal text, larger visual)
+# ROW 1, PANEL (b): subcell structure enters through the edges of the coarse grid (real held-out stack and network)
 # =========================================================================
-def draw_panel_b(canvas):
-    letter(canvas, "b", 2.52, 5.96)
-    cx = 3.60
-    canvas.text(cx, 5.94, "Yee cell", ha="center", va="top", fontsize=FONT - 0.1, fontweight="bold", color=K)
+DOWN, UP, NEUTRAL = "#D81B72", BLUE, "#D3D5D9"
+DLIM = 8.0                                        # colour range of the edges, per cent
 
-    ox, oy = 3.00, 4.62
-    a = 0.78
-    dx, dy = 0.32, 0.24
-    F = [(ox, oy), (ox + a, oy), (ox + a, oy + a), (ox, oy + a)]
-    Bk = [(p[0] + dx, p[1] + dy) for p in F]
 
-    for (p, q) in [(Bk[0], Bk[1]), (Bk[0], Bk[3]), (F[0], Bk[0])]:
-        canvas.plot([p[0], q[0]], [p[1], q[1]], "--", color=LIGHT, lw=0.5, zorder=2)
-    for (p, q) in [(F[0], F[1]), (F[1], F[2]), (F[2], F[3]), (F[3], F[0]),
-                   (Bk[1], Bk[2]), (Bk[2], Bk[3]), (F[1], Bk[1]), (F[2], Bk[2]), (F[3], Bk[3])]:
-        canvas.plot([p[0], q[0]], [p[1], q[1]], "-", color=GREY, lw=0.6, zorder=3)
-
-    # Shaded 3D octant
-    nx, ny = F[1]
-    canvas.add_patch(Polygon([(nx, ny), (nx - 0.26, ny), (nx - 0.26, ny + 0.26), (nx, ny + 0.26)],
-                             fc=mix(BLUE, 0.78), ec="none", zorder=2.5))
-    canvas.add_patch(Polygon([(nx, ny), (nx + 0.12, ny + 0.09), (nx + 0.12, ny + 0.35), (nx, ny + 0.26)],
-                             fc=mix(BLUE, 0.65), ec="none", zorder=2.5))
-    canvas.add_patch(Polygon([(nx, ny + 0.26), (nx - 0.26, ny + 0.26), (nx - 0.14, ny + 0.35), (nx + 0.12, ny + 0.35)],
-                             fc=mix(BLUE, 0.85), ec="none", zorder=2.5))
-
-    # Electric edge vectors (blue)
-    arrow(canvas, (ox + 0.02, oy), (ox + a - 0.04, oy), color=EF, lw=1.2, scale=6.0, z=6)
-    canvas.text(ox + a / 2, oy - 0.06, r"$E_x$", ha="center", va="top", fontsize=FONT - 0.1, color=EF)
-
-    arrow(canvas, (nx, ny + 0.02), (nx + dx * 0.92, ny + dy * 0.92), color=EF, lw=1.2, scale=6.0, z=6)
-    canvas.text(nx + dx * 0.60 + 0.08, ny + dy * 0.60 - 0.06, r"$E_y$", ha="left", va="top", fontsize=FONT - 0.1, color=EF)
-
-    arrow(canvas, (ox, oy + 0.02), (ox, oy + a - 0.04), color=EF, lw=1.2, scale=6.0, z=6)
-    canvas.text(ox - 0.06, oy + a / 2, r"$E_z$", ha="right", va="center", fontsize=FONT - 0.1, color=EF)
-
-    canvas.plot([nx], [ny], "o", color=BLUE, ms=3.5, zorder=7)
-    canvas.text(nx - 0.13, ny + 0.13, r"$T_o$", ha="center", va="center", fontsize=FONT - 0.3, color=BLUE, fontweight="bold", zorder=6)
-
-    # Magnetic face normals (red)
-    tz_x, tz_y = ox + a / 2 + dx / 2, oy + a + dy / 2
-    arrow(canvas, (tz_x, tz_y), (tz_x, tz_y + 0.25), color=RED, lw=1.15, scale=5.6, z=6)
-    canvas.text(tz_x + 0.05, tz_y + 0.17, r"$H_z$", ha="left", va="center", fontsize=FONT - 0.1, color=RED)
-
-    rx_x, rx_y = ox + a + dx / 2, oy + a / 2 + dy / 2
-    arrow(canvas, (rx_x, rx_y), (rx_x + 0.25, rx_y), color=RED, lw=1.15, scale=5.6, z=6)
-    canvas.text(rx_x + 0.28, rx_y, r"$H_x$", ha="left", va="center", fontsize=FONT - 0.1, color=RED)
-
-    fy_x, fy_y = ox + a * 0.44, oy + a * 0.52
-    arrow(canvas, (fy_x, fy_y), (fy_x + 0.17, fy_y + 0.12), color=RED, lw=1.15, scale=5.6, z=6)
-    canvas.text(fy_x - 0.05, fy_y - 0.02, r"$H_y$", ha="right", va="center", fontsize=FONT - 0.1, color=RED)
-
-    # Single clean caption line below cube
-    canvas.text(3.60, 4.24, r"$\mathbf{E}$ on edges, $\mathbf{H}$ on faces, $T_o$ on one octant of a node",
-                ha="center", va="center", fontsize=FONT - 0.65, color=GREY)
+def draw_panel_b(cv):
+    """One 0.36 um window of a held-out stack (fig1_edge_draft.py): 20 nm voxels, SiN fraction of the 60 nm cells, and the edge
+    permittivities of the trained network relative to the arithmetic mean around each edge. Ellipses: the arithmetic (long axis)
+    and harmonic mean of the voxels of each cell, anisotropy drawn 4 times larger."""
+    letter(cv, "b", 1.66, 5.96)
+    d = np.load(FIGDATA / "fig1_edges.npz")
+    q, (e1, e0) = d["q"], d["E"]
+    f = q.reshape(6, 3, 6, 3).mean((1, 3))
+    gy, gx = np.gradient(gaussian_filter(d["big"], 1.5))
+    nrm = [g[6:-6, 6:-6].reshape(6, 3, 6, 3).mean((1, 3)) for g in (gx, gy)]
+    ratio = 1 / (f / e1 + (1 - f) / e0) / (f * e1 + (1 - f) * e0)
+    s, y0 = 0.86, 4.80
+    xs = [1.82, 2.82, 3.82]
+    for x, v in zip(xs, (q, f, f)):               # one tint for all three maps, light enough for the edges and ellipses
+        cv.imshow(np.array([[mix(MAT, 1 - 0.5 * c) for c in r] for r in v]), origin="lower", extent=(x, x + s, y0, y0 + s), interpolation="nearest", aspect="auto", zorder=2)
+    lines = lambda x, m, c, lw: cv.add_collection(LineCollection(
+        [[(x + a * s / m, y0), (x + a * s / m, y0 + s)] for a in range(m + 1)] + [[(x, y0 + a * s / m), (x + s, y0 + a * s / m)] for a in range(m + 1)],
+        colors=c, linewidths=lw, zorder=3))
+    lines(xs[0], 18, LIGHT, 0.2)
+    lines(xs[1], 6, GREY, 0.5)
+    box(cv, xs[0], y0, s, s, fc="none", ec=GREY, lw=0.5, z=4)
+    h, x = s / 6, xs[2]
+    seg, val = [], []
+    for c in (0, 1):
+        for (j, i), v in np.ndenumerate(100 * (d[f"L{c}"] / d[f"M{c}"] - 1)):
+            seg.append([(x + i * h, y0 + j * h), (x + (i + (c == 0)) * h, y0 + (j + (c == 1)) * h)])
+            val.append(v)
+    o = np.argsort(np.abs(val))
+    val = np.array(val)[o]
+    lc = LineCollection([seg[k] for k in o], cmap=LinearSegmentedColormap.from_list("edge", [DOWN, NEUTRAL, UP]), norm=Normalize(-DLIM, DLIM),
+                        linewidths=0.6 + 1.9 * np.minimum(np.abs(val) / DLIM, 1), capstyle="round", zorder=4)
+    lc.set_array(val)
+    cv.add_collection(lc)
+    for (j, i), r in np.ndenumerate(ratio):
+        w = 1 - 4 * (1 - r)
+        cv.add_patch(Ellipse((x + (i + 0.5) * h, y0 + (j + 0.5) * h), 0.54 * h, 0.54 * h * w, fc="none", ec=K, lw=0.45, zorder=5,
+                             angle=np.degrees(np.arctan2(nrm[1][j, i], nrm[0][j, i])) + 90 if w < 1 else 0))
+    for x, a in zip(xs, ("20 nm voxels", "60 nm cells", "60 nm edges")):
+        cv.text(x + s / 2, y0 + s + 0.04, a, ha="center", va="bottom", fontsize=FONT - 0.6, fontweight="bold")
+    for x, a in zip(xs, ("design", "mean only", "learned")):
+        cv.text(x + s / 2, y0 - 0.05, a, ha="center", va="top", fontsize=FONT - 0.7, color=BLUE if a == "learned" else GREY)
+    for x in xs[:2]:
+        arrow(cv, (x + s + 0.02, y0 + s / 2), (x + 1.0 - 0.025, y0 + s / 2), color=GREY, lw=0.7, scale=4.5)
+    # colour bar under the third map
+    bx, by, bw, bh = xs[2], 4.46, s, 0.06
+    cv.imshow(np.linspace(0, 1, 128)[None], cmap=lc.cmap, extent=(bx, bx + bw, by, by + bh), aspect="auto", zorder=2)
+    box(cv, bx, by, bw, bh, fc="none", ec=K, lw=0.4, z=3)
+    for a, l in ((0, f"\u2212{DLIM:.0f}%"), (0.5, "0"), (1, f"+{DLIM:.0f}%")):
+        cv.text(bx + a * bw, by - 0.03, l, ha="center", va="top", fontsize=FONT - 1.2)
+    cv.text(bx - 0.16, by + bh / 2, "edge permittivity relative to mean", ha="right", va="center", fontsize=FONT - 1.2, color=K)
+    cv.set_xlim(0, 7.0)
+    cv.set_ylim(0, 6.02)
 
 
 # =========================================================================
@@ -327,8 +247,8 @@ def draw_panel_c(canvas):
     canvas.text(cx, 5.94, r"$K = SK_0S + O$ on one edge",
                 ha="center", va="top", fontsize=FONT - 0.1, fontweight="bold", color=K)
 
-    gx0, gy0 = 4.94, 4.62
-    gw, gh = 1.88, 1.12
+    gx0, gy0 = 5.18, 4.62
+    gw, gh = 1.40, 1.12  # square cells: gw/nx = gh/ny
     nx, ny = 5, 4
     dx, dy = gw / nx, gh / ny
 
@@ -386,7 +306,7 @@ def draw_panel_d(canvas):
     # -----------------------------------------------------------------
     canvas.text(2.00, 3.94, "3D CNN correction (once per run; trained offline)",
                 ha="center", va="top", fontsize=FONT - 0.15, fontweight="bold", color=K)
-    box(canvas, 0.12, 2.22, 3.76, 1.56, fc="white", ec=BLUE, lw=0.9, z=1)
+    box(canvas, 0.12, 2.22, 3.76, 1.56, fc="#E6EFFA", ec=BLUE, lw=0.9, z=1, r=0.08)
 
     # 1a. 9x9 20 nm voxels
     vx0, vy0, vsz = 0.21, 2.62, 0.80
@@ -412,12 +332,12 @@ def draw_panel_d(canvas):
 
     # 1b. Parallel input stems: 4^3 conv (top) + subpixel smoothing (bottom)
     c1x, c1y, c1w, c1h = 1.13, 3.18, 0.46, 0.30
-    box(canvas, c1x, c1y, c1w, c1h, fc=BLUE_PALE, ec=BLUE, lw=0.55, z=2)
+    box(canvas, c1x, c1y, c1w, c1h, fc=BLUE_PALE, ec=BLUE, lw=0.55, z=2, r=0.05)
     canvas.text(c1x + c1w / 2, c1y + c1h * 0.66, r"$4^3$ conv", ha="center", va="center", fontsize=FONT - 0.85, color=K, zorder=4)
     canvas.text(c1x + c1w / 2, c1y + c1h * 0.24, "stride 3", ha="center", va="center", fontsize=FONT - 1.0, color=GREY, zorder=4)
 
     c2x, c2y, c2w, c2h = 1.13, 2.66, 0.46, 0.30
-    box(canvas, c2x, c2y, c2w, c2h, fc="#F6F6F4", ec=GREY, lw=0.55, z=2)
+    box(canvas, c2x, c2y, c2w, c2h, fc="#F6F6F4", ec=GREY, lw=0.55, z=2, r=0.05)
     canvas.text(c2x + c2w / 2, c2y + c2h * 0.69, "subpixel", ha="center", va="center", fontsize=FONT - 0.95, color=K, zorder=4)
     canvas.text(c2x + c2w / 2, c2y + c2h * 0.29, "smoothing", ha="center", va="center", fontsize=FONT - 0.95, color=K, zorder=4)
 
@@ -440,8 +360,8 @@ def draw_panel_d(canvas):
         for d_k in (2, 1):
             off = d_k * 0.015
             box(canvas, bx_ + off, ry0 + off, rw, rh,
-                fc=mix(BLUE, 0.90 - 0.06 * d_k), ec=BLUE_LIGHT, lw=0.4, z=2.0 + 0.1 * (2 - d_k))
-        box(canvas, bx_, ry0, rw, rh, fc=BLUE_PALE, ec=BLUE, lw=0.6, z=3)
+                fc=mix(BLUE, 0.90 - 0.06 * d_k), ec=BLUE_LIGHT, lw=0.4, z=2.0 + 0.1 * (2 - d_k), r=0.03)
+        box(canvas, bx_, ry0, rw, rh, fc=BLUE_PALE, ec=BLUE, lw=0.6, z=3, r=0.03)
         canvas.text(bx_ + rw / 2, ry0 + rh / 2, r"$3^3$", ha="center", va="center",
                     fontsize=FONT - 0.5, fontweight="bold", color=K, zorder=4)
 
@@ -507,10 +427,10 @@ def draw_panel_d(canvas):
     # TOP ROW, RIGHT: objective J and the adjoint back to rho (local coordinates of the top canvas)
     # -----------------------------------------------------------------
     rx, ry, rw, rh = 5.72, 2.46, 1.10, 1.08
-    box(canvas, rx, ry, rw, rh, fc="white", ec=K, lw=LW, z=2)
+    box(canvas, rx, ry, rw, rh, fc="white", ec=K, lw=LW, z=2, r=0.08)
     canvas.text(rx + rw / 2, ry + rh - 0.06, r"focus, $J$", ha="center", va="top", fontsize=FONT - 0.2, color=K, zorder=5)
     fx, fy, fw, fh = rx + 0.08, ry + 0.27, rw - 0.16, 0.50
-    box(canvas, fx, fy, fw, fh, fc="white", ec=K, lw=0.45, z=3)
+    box(canvas, fx, fy, fw, fh, fc="white", ec=K, lw=0.45, z=3, r=0.04)
     wl = np.linspace(0, 1, 40)
     spec = 0.72 + 0.12 * np.sin(4.5 * wl) + 0.05 * np.cos(11 * wl)
     canvas.plot(fx + 0.03 + (fw - 0.06) * wl, fy + 0.04 + (fh - 0.08) * spec, "-", color=BLUE, lw=0.9, zorder=4)
@@ -571,8 +491,8 @@ def draw_panel_d_leapfrog(g, d):
     and the learned Hodge K on the left side that closes the loop to e^{n+1}."""
     tx, cb, jx, jb = d["tens_x"], d["cnn_bottom"] + DY - LF, d["J_x"], d["J_bottom"] + DY - LF
     bx, by, bw, bh = 0.12, 1.90 - LF - EXTRA, 5.50, 2.22 + LF + EXTRA
-    box(g, bx, by, bw, bh, fc="white", ec=K, lw=0.75, z=1)
-    g.text(bx + bw, by + bh + 0.20, "60 nm FDTD leapfrog (1,547 time steps, fused CUDA)", ha="right", va="top",
+    box(g, bx, by, bw, bh, fc="#FEF8F9", ec=K, lw=0.75, z=1, r=0.08)
+    g.text(bx + bw / 2, by + bh + 0.13, "60 nm FDTD leapfrog (1,547 time steps)", ha="center", va="top",
            fontsize=FONT - 0.1, fontweight="bold", color=K)
 
     # fields of one step on a 2 x 2 x 2 lattice (3 x 3 x 3 nodes), from a smooth analytic E
@@ -634,15 +554,15 @@ def draw_panel_d_leapfrog(g, d):
                 for (p, q) in (((0, a, b), (n, a, b)), ((a, 0, b), (a, n, b)), ((a, b, 0), (a, b, n))):
                     m = (np.array(p) + np.array(q)) / 2
                     al, _ = alz(*m)
-                    g.plot(*zip(pr(o, *p), pr(o, *q)), "-", color=LIGHT, lw=0.4, alpha=al, zorder=2.5)
+                    g.plot(*zip(pr(o, *p), pr(o, *q)), "-", color="#A3A7AF", lw=0.68, alpha=al, zorder=2.5)
         for a in r1:
             for b in r1:
                 for c in r1:
                     al, _ = alz(a, b, c)
-                    g.plot(*pr(o, a, b, c), "o", color=GREY_MID, ms=0.9, alpha=al, zorder=2.6)
+                    g.plot(*pr(o, a, b, c), "o", color=GREY_MID, ms=1.2, alpha=al, zorder=2.6)
         return o
 
-    def arr3(o, p, q, col, lw=0.8, scale=3.2):
+    def arr3(o, p, q, col, lw=1.2, scale=4.0):
         m = (np.array(p) + np.array(q)) / 2
         al, zz = alz(*m)
         g.add_patch(FancyArrowPatch(pr(o, *p), pr(o, *q), arrowstyle="-|>", mutation_scale=scale, lw=lw, color=col,
@@ -651,7 +571,7 @@ def draw_panel_d_leapfrog(g, d):
     def pdir(v):
         return cc * np.array([v[0] + ob_a * v[1], ob_b * v[1] + v[2]])
 
-    def ring3(o, X, col, lw=0.7, L=0.16, Wd=0.07):
+    def ring3(o, X, col, lw=1.05, L=0.16, Wd=0.07):
         """3D closed-ish curve X (cells, N x 3) with a cone head along its end tangent."""
         X = np.asarray(X, float)
         al, zz = alz(*X.mean(0))
@@ -778,7 +698,7 @@ def draw_panel_d_leapfrog(g, d):
             if hits(b):
                 continue
             boxes.append(b)
-            ring3(o, X, col, lw=0.65, L=0.13, Wd=0.06)
+            ring3(o, X, col, lw=0.98, L=0.13, Wd=0.06)
 
     draw_edges(*pos[0], edges(Ex, Ey, Ez), EF)
     draw_face_rings(*pos[1], faces(Fx, Fy, Fz), EF)
@@ -796,13 +716,6 @@ def draw_panel_d_leapfrog(g, d):
     ya = yT + P / 2
     arrow(g, (xL + P + 0.03, ya), (xR - 0.03, ya), color=K, lw=0.9, scale=5.6)
     gx = (xL + P + xR) / 2
-    Cm = np.zeros((6, 8))
-    for r_, cols in enumerate([(0, 1, 3, 4), (1, 2, 4, 5), (3, 4, 6, 7), (0, 2, 5, 6), (1, 3, 6, 7), (0, 2, 4, 7)]):
-        for k_, c_ in enumerate(cols):
-            Cm[r_, c_] = 1 if k_ % 2 == 0 else -1
-    g.imshow(Cm, extent=(gx - 0.17, gx + 0.17, ya + 0.07, ya + 0.31), cmap="Greys", vmin=-1.6, vmax=1.6,
-             interpolation="nearest", aspect="auto", zorder=4)
-    box(g, gx - 0.17, ya + 0.07, 0.34, 0.24, fc="none", ec=GREY_MID, lw=0.4, z=5)
     g.text(gx, ya - 0.05, r"exact $C$" + "\n" + r"($\pm1$)", ha="center", va="top", fontsize=fl, color=K, linespacing=1.1)
 
     # right: Hodge N0, top to bottom
@@ -829,7 +742,7 @@ def draw_panel_d_leapfrog(g, d):
     kc = kx + kw / 2
     arrow(g, (xk, yB + P - 0.02), (xk, yT + 0.02), color=BLUE, lw=1.3, scale=6.2)
     arrow(g, (kx + kw + 0.02, ky + kh / 2), (xk - 0.04, ky + kh / 2), color=BLUE, lw=0.8, scale=4.8)
-    box(g, kx, ky, kw, kh, fc=BLUE_PALE, ec=BLUE, lw=0.9, z=5)
+    box(g, kx, ky, kw, kh, fc=BLUE_PALE, ec=BLUE, lw=0.9, z=5, r=0.08)
     rng = np.random.default_rng(3)
     A = rng.random((6, 6)) * 0.35
     A = (A + A.T) / 2 + np.diag(np.full(6, 0.9))
@@ -846,12 +759,14 @@ def draw_panel_d_leapfrog(g, d):
            color=K, linespacing=1.1, zorder=7)
 
     # centre of the loop: one turn = one time step
-    cx, cy, rc = gx, (yT + yB + P) / 2, 0.15
-    th = np.radians(np.linspace(110, -200, 40))
-    g.plot(cx + rc * np.cos(th), cy + rc * np.sin(th), "-", color=GREY, lw=0.8, zorder=4)
-    arrow(g, (cx + rc * np.cos(th[-3]), cy + rc * np.sin(th[-3])), (cx + rc * np.cos(th[-1]), cy + rc * np.sin(th[-1])),
-          color=GREY, lw=0.8, scale=4.0, z=4)
-    g.text(cx, cy, r"$\Delta t$", ha="center", va="center", fontsize=FONT - 0.5, color=GREY)
+    cx, cy, rc = gx, (yT + yB + P) / 2, 0.30
+    # the arc stops at the base of the head, so no line sticks out past the tip
+    th_tip, th_base = np.radians(-200), np.radians(-190)
+    th = np.linspace(np.radians(110), th_base, 40)
+    g.plot(cx + rc * np.cos(th), cy + rc * np.sin(th), "-", color=GREY, lw=1.2, zorder=4, solid_capstyle="butt")
+    arrow(g, (cx + rc * np.cos(th_base), cy + rc * np.sin(th_base)), (cx + rc * np.cos(th_tip), cy + rc * np.sin(th_tip)),
+          color=GREY, lw=0.01, scale=9.0, z=4)
+    g.text(cx, cy, r"$\Delta t$", ha="center", va="center", fontsize=FONT + 2.5, color=GREY)
 
     # staggered time axis: one turn of the loop is one step
     ty = by + 0.17

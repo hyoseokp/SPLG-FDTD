@@ -1,6 +1,8 @@
 # SPLG-FDTD: a structure-preserving learned Maxwell grid
 
-Code for **"Structure-preserving learned Maxwell solvers for three-dimensional inverse design"** by H. Park and Y. Park. The paper with its Supplementary Information is in [`paper/SPLG-FDTD.pdf`](paper/SPLG-FDTD.pdf) and on arXiv ([2612.15160](https://arxiv.org/abs/2612.15160)).
+[![arXiv](https://img.shields.io/badge/arXiv-2612.15160-b31b1b.svg)](https://arxiv.org/abs/2612.15160)
+
+Code for **"Structure-preserving learned Maxwell solvers for three-dimensional inverse design"** by H. Park and Y. Park. The paper with its Supplementary Information is on arXiv ([2612.15160](https://arxiv.org/abs/2612.15160)).
 
 SPLG-FDTD is a full-wave FDTD solver on a coarse 60 nm grid. On a Yee grid the discrete curl is exact at any spacing, and the entire spatial discretization error arises in the metric (Hodge) operators. SPLG-FDTD keeps the curl and lets a convolutional network correct the electric metric through Cholesky factors. In lossless, nondispersive media the discrete Gauss laws, energy conservation, time reversibility, stability at a fixed time step and an exact discrete adjoint therefore hold for every output of the network.
 
@@ -76,8 +78,8 @@ Fields above the exit plane are each solver's exit field propagated by the angul
 |---|---|
 | [`code/`](code) | solver, data generation, training, lens design and evaluation, tests, figure scripts |
 | [`code/general/`](code/general) | random dielectric structures, oblique incidence, waveguide devices and the comparison with PEDS |
+| [`code/field_figs/`](code/field_figs) | field snapshots and the videos in [`docs/videos/`](docs/videos) |
 | [`code/_closure_sin/`](code/_closure_sin) | trained SiN correction network (`closure.pt`) and its training arguments |
-| [`paper/SPLG-FDTD.pdf`](paper/SPLG-FDTD.pdf) | the paper and its Supplementary Information |
 | [`paper/figdata/`](paper/figdata) | the records the figures of arXiv v1 are drawn from |
 | [`docs/figures/`](docs/figures) | rendered figures of the paper |
 
