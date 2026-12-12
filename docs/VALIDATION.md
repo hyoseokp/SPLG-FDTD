@@ -28,8 +28,8 @@ follow [Park & Park, Methods and Supplementary Notes 1–5](https://arxiv.org/pd
 
 Errors are relative L2 unless specified. Zero means the norm of the
 difference was zero in this run. FP32 and FP64 have separate tolerances.
-The general network weights were unavailable. All end-to-end learned
-comparisons use the published SiN checkpoint.
+Learned comparisons use the released [general L0](../code/general/models/L0)
+and [SiN](../code/_closure_sin) checkpoints.
 
 | Experiment | FP32 | FP64 |
 | --- | ---: | ---: |
@@ -38,6 +38,10 @@ comparisons use the published SiN checkpoint.
 | Classical octants, torch vs original preparation kernel | 1.78e−7 | 3.58e−16 |
 | Profiled Bloch field, identical octants, lateral damping | 0 | 1.88e−16 |
 | Same Bloch solve, adjoint with respect to octants | 0 | 3.29e−16 |
+| L0 octants, CPU PyTorch vs CUDA | 3.56e−7 | 4.25e−16 |
+| L0 octants, paper preparation vs public package | 2.16e−7 | 4.27e−16 |
+| L0, paper solver vs public HodgeSimulation, 24 fs | 1.74e−7 | 1.48e−14 |
+| Same L0 run, voxel permittivity gradient | 1.65e−6 | 3.99e−15 |
 | Published SiN, independent schedule and material assembly, 20 fs | 0 | 1.06e−14 |
 | Same SiN run, density gradient | 1.71e−8 | 1.27e−14 |
 | Uniform SiN example, reconstructed vs checkpointed density gradient | 2.08e−6 | 2.69e−15 |
@@ -49,6 +53,15 @@ The difference from A is consistent with rounding in these products
 and field/monitor updates. The independent tests also include different
 summation order in material preparation and construction of the complex
 DFT weights. Reusing fully prepared tensors isolates the field loop.
+
+The L0 comparison loads the two copies of the same model independently.
+It uses a seeded volume of 126×24×24 fine voxels, 8×8×42 coarse cells,
+an Ex sheet, a tapered DFT at 530, 650 and 760 nm and 8 CPML cells per
+face. Both branches differentiate the sum of squared DFT magnitudes.
+The CPU test separately checks a rectangular grid and the coherent Ex
+power derivative through the network, Cholesky correction and field solve.
+The FP64 relative difference from a centered directional difference
+(step 1e−5) was 2.21e−8. The test also checks the homogeneous limit.
 
 The uniform SiN comparison uses the [migration example](MIGRATION.md)
 and its coherent power objective. Fields were identical through graph
@@ -356,8 +369,8 @@ done
   All eleven saved parameter tensors matched. Reloading the new
   `last.pt` through `Closure.from_pretrained("general", path=...)` gave
   finite fields and a nonzero finite permittivity gradient. This checks
-  the training and loading path only. No general weights are distributed
-  and no general-model accuracy estimate is based on this update.
+  the training and loading path only. All general-model accuracy estimates
+  use the independently published L0 checkpoint.
 * With the published SiN model, the quarter-lens objective was 0.28981036,
   then 0.320789 to six decimals for both engines. The second binary
   objective was 0.437237. Both had a 1.6e−3 maximum relative gradient
@@ -405,8 +418,7 @@ done
 * One random dielectric case in `test_general.py` gave relative errors
   of 0.3393, 0.0580 and 0.0145 at 60, 20 and 10 nm against its
   Richardson reference. The fine-grid errors here are algebraically
-  related by extrapolation. This is a single classical stress case,
-  with no trained general-model result.
+  related by extrapolation. This specific test uses the classical model.
 
 ## Remaining work
 
@@ -414,6 +426,6 @@ Measure actual DRAM traffic when counters are available. Check the
 strip protocol on multiple physical devices and compare launches
 on other architectures. Validate any new pole fit separately, extend
 the project adapter to more source and boundary families only after
-transpose checks, and run a held-out general checkpoint study once
-trained weights are available. The original narrow stencils are still
+transpose checks, and check calibration against additional materials.
+The original narrow stencils are still
 available through the native TorchFDTD solver.

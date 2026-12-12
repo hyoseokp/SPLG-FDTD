@@ -8,9 +8,11 @@ Code for **"Structure-preserving learned Maxwell solvers for three-dimensional i
 
 The default training and D4 lens workflows now use TorchFDTD for the
 Maxwell steps and discrete adjoint. The Python package `splg` builds
-the material. A classical closure needs no checkpoint. The trained SiN
-model is bundled. A general model requires your own trained `last.pt`.
-The original solvers are retained for comparison.
+the material. Use `Closure.from_pretrained("general")` for the published
+[L0 dielectric CNN](code/general/models/L0) on CPU or CUDA, or
+`Closure.from_pretrained("sin")` for the SiN model on CUDA. Both models
+ship with the package. `Closure()` builds classical octants without a
+network. The original solvers are retained for comparison.
 
 * [Install the two branches and migrate a study](docs/MIGRATION.md)
 * [Run an end-to-end density gradient](examples/metric.py)
@@ -141,6 +143,7 @@ From the SPLG checkout with TorchFDTD in an adjacent folder:
 
 ```bash
 python -m pip install -e "../TorchFDTD[cuda-kernels]" -e ".[cuda,test]" matplotlib
+python examples/metric.py --general
 python examples/metric.py --sin
 ```
 
@@ -185,12 +188,12 @@ python gen_data.py DATA gap 910000 20 2      # unseen indices, 2.2 to 2.5
 python gen_data.py DATA si 920000 20 2       # silicon
 python cases.py bloch CASES                  # oblique incidence
 python cases.py guide CASES                  # waveguide devices
-# 2. train the correction network and evaluate it
-python train.py DATA RUN --iters 4000
-python evaluate.py RUN DATA CASES eval.json   # or RUN = models/L0, the trained network
+# 2. evaluate the released L0 model or train a new run
+python evaluate.py models/L0 DATA CASES eval.json
+python train.py DATA RUN --iters 4000        # optional, choose a new output directory
 # 3. train PEDS on the same data and compare on the same test structures
 python run_peds.py DATA peds
-python held_orders.py DATA orders.npz learned=RUN peds=peds/corrected_0
+python held_orders.py DATA orders.npz learned=models/L0 peds=peds/corrected_0
 ```
 
 `held_orders.py` takes a folder as a PEDS run if its path contains `peds` in lower case.

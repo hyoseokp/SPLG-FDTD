@@ -10,7 +10,7 @@ model weights and stencil calibration with the experiment.
 Start in a clean environment with a compatible PyTorch build. Install
 the two checkouts side by side. The first command selects the implementation
 in [TorchFDTD PR #4](https://github.com/hyoseokp/TorchFDTD/pull/4).
-TorchFDTD 1.5.0 on PyPI does not expose this module.
+The 1.5.0 and 1.6.0 tags predate this module.
 
 ```bash
 git clone -b codex/nonlocal-hodge https://github.com/hyoseokp/TorchFDTD
@@ -19,13 +19,16 @@ cd SPLG-FDTD
 python -m pip install -e ../TorchFDTD
 python -m pip install -e ".[test]"
 python examples/metric.py
+python examples/metric.py --general --device cpu
 ```
 
-The classical example uses CPU PyTorch. For the learned closures and
-the research scripts, install CUDA PyTorch first. With a CUDA 12 setup:
+Classical and general dielectric calculations support CPU PyTorch.
+The SiN closure and the paper scripts require CUDA PyTorch and CuPy.
+For a CUDA 12 setup, use
 
 ```bash
 python -m pip install -e "../TorchFDTD[cuda-kernels]" -e ".[cuda,test]"
+python examples/metric.py --general --device cuda
 python examples/metric.py --sin
 python -m pytest -q -s tests
 ```
@@ -34,10 +37,36 @@ The distributions are `torchfdtd` and `splg-fdtd`. The Python imports are
 `torchfdtd` and `splg`. Matplotlib is needed for figure scripts. All
 launches here use FP32 or FP64. Mixed precision is outside the tested path.
 
-If you already have a general dielectric checkpoint from
-`code/general/train.py`, use the same density-gradient example with
-your local weights. A [one-sample training check](VALIDATION.md#research-script-checks)
-exercises the checkpoint format when setting up a new installation.
+## General dielectric calculation
+
+The source tree and wheel include the [L0 model](../code/general/models/L0)
+trained for 4,000 iterations on 168 random structures. No download or
+training step is needed. This example differentiates a raw exit signal
+with respect to every fine permittivity voxel.
+
+```python
+import torch
+from splg import Closure
+from torchfdtd.hodge import HodgeSimulation
+
+net = Closure.from_pretrained("general")
+z = torch.linspace(-1, 1, 90)
+eps = (1 + 1.8 * torch.exp(-12 * z.square()))[None, :, None, None]
+eps = eps.expand(1, 90, 24, 24).clone().requires_grad_()
+material = net(eps)
+grid = material.grid(120, (0.52, 0.58, 0.65), source_z=7, monitor_z=23, pml=4)
+t = torch.arange(grid.steps, dtype=eps.dtype) - 32
+pulse = torch.cos(2 * torch.pi * grid.courant * grid.dx * t / 0.58) * torch.exp(-(t / 10)**2)
+field = HodgeSimulation(grid, pulse, chunk=12).run(metric=material.metric)
+power = field[:, :, 0].mean((-2, -1)).abs().square().mean()
+(gradient,) = torch.autograd.grad(power, eps)
+```
+
+For CUDA, move the network, input and waveform to the same device and
+choose `engine="cuda"`. [The runnable example](../examples/metric.py)
+also supports an explicit file from `code/general/train.py`. A
+[one-sample training check](VALIDATION.md#research-script-checks)
+exercises that override.
 
 ```bash
 python examples/metric.py --general /path/to/run/last.pt
@@ -98,7 +127,8 @@ for units, memory formulas, CFL checks and unsupported combinations.
 | Entry point | Input and weights | Geometry |
 | --- | --- | --- |
 | `Closure()` | Relative permittivity, no learned parameters | Entire 20 nm voxel volume, including padding. Three voxels along each axis form a 60 nm cell. |
-| `Closure.from_pretrained("general", path="run/last.pt")` | A trained general checkpoint containing `net`, `args` and `stencils` | Same as classical. Use the supplied general 0.42 pair and a standard network. |
+| `Closure.from_pretrained("general")` | Bundled `code/general/models/L0/last.pt`. Input is relative permittivity. | Same as classical with at least 15 fine voxels per lateral axis for the CNN padding. |
+| `Closure.from_pretrained("general", path="run/last.pt")` | Override L0 with a general checkpoint containing `net`, `args` and `stencils`. | Same as L0. Use the supplied general 0.42 pair and a standard network. |
 | `Closure.from_pretrained("sin")` | The bundled `code/_closure_sin/closure.pt`. Input is a SiN fraction from zero to one in silica. | Supply the stack alone. The wrapper adds 18 coarse planes of silica below, 10 of silica above and 18 of air. |
 
 Volumes use (batch,z,y,x), with each spatial count divisible by three.
@@ -111,12 +141,14 @@ dielectrics use the dimensionless band λ₀/h ≥ max(410/60,3.5 n) and
 1 ≤ n ≤ 3.5. The DFT is complex (batch,frequency,2,ny,nx) on Ex and Ey
 edges, with a positive exponential and time integration in fs.
 
-The repository contains **no trained general checkpoint**. A missing path
-raises an error. The loader will not silently instantiate an untrained
-model. The packaged pretrained networks are frozen by default. Gradients
+An explicit path takes precedence. A missing file, incompatible parameters
+or a different calibration raises an error. The packaged pretrained networks
+are frozen by default. Gradients
 still propagate to the input density. For training use the study scripts
 or explicitly make the network parameters trainable. The original general
-training loader supports additional ablations.
+training loader supports additional ablations. The published L0 checkpoint
+contains weights and training metadata. It omits Adam and scheduler state,
+so use a separate output directory to train a new model.
 
 ## Moving an existing experiment
 
