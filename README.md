@@ -97,6 +97,7 @@ Fields above the exit plane are each solver's exit field propagated by the angul
 | [`code/general/`](code/general) | random dielectric structures, oblique incidence, waveguide devices and the comparison with PEDS |
 | [`code/field_figs/`](code/field_figs) | field snapshots and the videos in [`docs/videos/`](docs/videos) |
 | [`code/_closure_sin/`](code/_closure_sin) | trained SiN correction network (`closure.pt`) and its training arguments |
+| [`code/general/models/L0/`](code/general/models/L0) | correction network trained on the 168 random dielectric structures (`last.pt`, 4000 iterations) and its training arguments |
 | [`paper/figdata/`](paper/figdata) | the records the figures of arXiv v1 are drawn from |
 | [`docs/figures/`](docs/figures) | rendered figures of the paper |
 
@@ -186,7 +187,7 @@ python cases.py bloch CASES                  # oblique incidence
 python cases.py guide CASES                  # waveguide devices
 # 2. train the correction network and evaluate it
 python train.py DATA RUN --iters 4000
-python evaluate.py RUN DATA CASES eval.json
+python evaluate.py RUN DATA CASES eval.json   # or RUN = models/L0, the trained network
 # 3. train PEDS on the same data and compare on the same test structures
 python run_peds.py DATA peds
 python held_orders.py DATA orders.npz learned=RUN peds=peds/corrected_0
@@ -194,7 +195,7 @@ python held_orders.py DATA orders.npz learned=RUN peds=peds/corrected_0
 
 `held_orders.py` takes a folder as a PEDS run if its path contains `peds` in lower case.
 
-The reference data, the network trained on random structures and the design runs are not in this repository, except the few records the figures need (`runs_pod/`, `tmp/`).
+The reference data and the design runs are not in this repository, except the few records the figures need (`runs_pod/`, `tmp/`).
 
 ## Reproducing the figures
 
