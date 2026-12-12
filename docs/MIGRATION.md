@@ -177,7 +177,7 @@ so use a separate output directory to train a new model.
 | `general.solver.Solver` | Same constructor. Propagation, source profiles, Bloch rotation, transverse damping and adjoint come from `torchfdtd.hodge.profiles.ProfiledCUDA`. |
 | `prep_cuda`, `general/closure.py`, SiN training class | Existing script imports are retained. Shared model and preparation code ships inside `splg`. |
 | `train_sin.py`, `train_tio2.py`, `train3d.py`, `train_closure.py` | Original CLIs. They use the selected engine for field solves and adjoints. Earlier nondispersive scripts retain their original grid adapter and independent power-iteration checks. |
-| `gen_data_sin.py`, `general/gen_data.py` | Fine-grid reference solves use the selected engine. Use a fresh output directory per engine to avoid reusing a shard. |
+| `gen_data_sin.py`, `general/gen_data.py` | Fine-grid reference solves use the selected engine. Use a fresh output directory per engine to avoid reusing a shard. For only the 48 held-out SiN devices, pass `HELD 0 48 1 --seed-stride 10` to `gen_data_sin.py`. The default stride of one retains the full training split. |
 | `design_lens_d4.py` and its distributed version | SPLG handles the lens, symmetry weights and objective. The engine supplies mirror ghosts, time steps and transposes. |
 | `dist_yee.py` | The integrated path delegates strip stepping to TorchFDTD. The distributed training layout and density exchange remain study-specific. |
 

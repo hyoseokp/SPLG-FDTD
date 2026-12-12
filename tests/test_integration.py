@@ -348,6 +348,47 @@ def test_paper_profile_matches_legacy_cpml():
                 torch.testing.assert_close(got.ravel(), want.ravel(), rtol=0, atol=1e-15)
 
 
+def test_generate_only_held_sin_stacks(tmp_path):
+    """A completed strided run resumes without starting CUDA or reusing different seeds."""
+    import subprocess
+    import numpy as np
+
+    for seeds in ([0, 10], [20]):
+        np.savez(tmp_path / f"shard_{seeds[0]:06d}.npz", seed=seeds)
+    cmd = [sys.executable, str(CODE / "gen_data_sin.py"), str(tmp_path), "0", "3", "2"]
+    subprocess.run([*cmd, "--seed-stride", "10"], check=True)
+    assert not (tmp_path / "meta.json").exists()
+    mismatch = subprocess.run(cmd, capture_output=True, text=True)
+    assert mismatch.returncode != 0 and "Different seed list" in mismatch.stderr
+
+
+def test_sin_spectrum_with_general_checkpoint():
+    """The 50 separate SiN runs use the original source, phasing and end profiles."""
+    import numpy as np
+    import common as cm
+    import sin
+    import yee3d_torch as yt
+    from engine import paper_data
+
+    sin.install()
+    cm.PERIOD_NM = 2400
+    wavelengths = np.loadtxt(CODE / "lambdas50.txt", delimiter=",")
+    cm.LAMBDAS_NM = tuple(wavelengths)
+    assert len(wavelengths) == 50
+    assert (wavelengths >= sv.MIN_PPW * 60 * sin.n_sin(wavelengths)).sum() == 42
+    fit = torch.load(CODE / "general/models/L0/last.pt", map_location="cpu", weights_only=True)["stencils"]
+    fine = json.loads((CODE / "k0n0_fine_sin.json").read_text())
+    for dx, pair in ((60, fit), (20, fine["20"]), (10, fine["10"])):
+        original = yt.Simulation(yt.Grid(dx, pair["dt"]), "cpu")
+        migrated = paper_data(dx, pair, "cpu")
+        assert migrated.g.steps == original.g.steps
+        assert migrated.g.n == 2400 // dx and migrated.g.nz == 6600 // dx
+        torch.testing.assert_close(migrated.wave, original.wave, atol=1e-7, rtol=0)
+        torch.testing.assert_close(migrated.dft, original.dft, atol=0, rtol=0)
+        for a, b in zip(migrated.cpml, original.cpml, strict=True):
+            torch.testing.assert_close(a.ravel(), b.ravel(), atol=0, rtol=0)
+
+
 def test_paper_schedule_rejects_relabelled_or_unfitted_stencils():
     import numpy as np
     from engine import schedule

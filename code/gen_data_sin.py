@@ -5,7 +5,8 @@ the aligned voxels; x-polarized normal incidence from the silica substrate, exit
 cladding at the wavelengths of LH_LAMBDAS_NM, normalized by an all-silica run.
 
 usage: LH_LAMBDAS_NM=... python gen_data_sin.py OUT_DIR SEED_START COUNT [SHARD] [--H 3840 --clad 600 --T-fs 130]
-       [--plain]
+       [--plain] [--seed-stride N]
+Use START=0 COUNT=48 --seed-stride 10 in a fresh directory to generate only the held-out stacks.
 Shards: rho (float16, (S, H/20, 120, 120) voxels), meta, seed, o20, o10 (complex64, (S, F, 2, 2K+1, 2K+1)), sec."""
 import argparse
 import json
@@ -22,11 +23,14 @@ ap.add_argument("out")
 ap.add_argument("start", type=int)
 ap.add_argument("count", type=int)
 ap.add_argument("shard", type=int, nargs="?", default=10)
+ap.add_argument("--seed-stride", type=int, default=1, help="spacing between seeds, e.g. 10 for held-out stacks")
 ap.add_argument("--H", type=int, default=3840)
 ap.add_argument("--clad", type=int, default=600)
 ap.add_argument("--T-fs", type=float, default=130.0)
 ap.add_argument("--plain", action="store_true", help="plain Yee reference grids (no dispersion-optimized stencils)")
 a = ap.parse_args()
+if min(a.shard, a.seed_stride) < 1 or a.count < 0:
+    ap.error("Shard size and seed stride must be positive and count non-negative")
 sin.install(a.H, a.T_fs, a.clad)
 import common as cm  # noqa: E402
 from engine import cu, paper_data  # noqa: E402
@@ -60,6 +64,20 @@ def exit_orders(s, rho):
 if __name__ == "__main__":
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    requested = range(a.start, a.start + a.count * a.seed_stride, a.seed_stride)
+    pending = []
+    for offset in range(0, a.count, a.shard):
+        seeds = list(requested[offset:offset + a.shard])
+        path = out / f"shard_{seeds[0]:06d}.npz"
+        if path.exists():
+            with np.load(path) as saved:
+                if saved["seed"].tolist() != seeds:
+                    raise ValueError(f"Different seed list in {path}. Use a fresh output directory.")
+        else:
+            pending.append((path, seeds))
+    if not pending:
+        raise SystemExit(0)
+
     S = {dx: solver(dx) for dx in GRIDS}
     e_ref = {}
     for dx in GRIDS:                                                  # all-silica normalization
@@ -68,15 +86,12 @@ if __name__ == "__main__":
         with torch.no_grad():
             E = cu.run_edges(S[dx]["cy"], *[torch.full_like(e, 1 / cm.EPS_SIO2)[None] for e in eps], W=[w[None] for w in W])
         e_ref[dx] = E[0, :, 0].mean((-1, -2))
+        del z, eps, W, E  # independent normalization buffers can exceed 800 MiB at 10 nm
     json.dump(dict(grids=GRIDS, keep=KEEP, period_nm=cm.PERIOD_NM, lambdas_nm=list(cm.LAMBDAS_NM), H_nm=a.H, clad_nm=a.clad,
                    T_fs=a.T_fs, plain=a.plain, steps={dx: S[dx]["g"].steps for dx in GRIDS},
                    poles={dx: dict(eps_inf=S[dx]["eps_inf"], max_dn=S[dx]["pole_err"]) for dx in GRIDS}),
               open(out / "meta.json", "w"), indent=1)
-    for s0 in range(a.start, a.start + a.count, a.shard):
-        path = out / f"shard_{s0:06d}.npz"
-        if path.exists():
-            continue
-        seeds = list(range(s0, min(s0 + a.shard, a.start + a.count)))
+    for path, seeds in pending:
         rec = dict(rho=[], meta=[], seed=seeds, **{f"o{dx}": [] for dx in GRIDS}, sec=[])
         for sd in seeds:
             t0 = time.time()
@@ -90,6 +105,8 @@ if __name__ == "__main__":
             rec["rho"].append(rho.numpy().astype(np.float16))
             rec["meta"].append(json.dumps(meta))
             rec["sec"].append(time.time() - t0)
-        np.savez_compressed(path, **{k: np.asarray(v) for k, v in rec.items()})
+        tmp = path.with_name("." + path.stem + ".tmp.npz")
+        np.savez_compressed(tmp, **{k: np.asarray(v) for k, v in rec.items()})
+        tmp.replace(path)
         print(f"{path.name}: {len(seeds)} samples, {np.mean(rec['sec']):.1f} s/sample, "
               f"peak GPU memory {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GiB", flush=True)
