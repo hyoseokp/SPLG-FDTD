@@ -480,6 +480,51 @@ The directional checks include mirror equivariance, port discretization
 and launch normalization. They cannot by themselves establish or
 refute reciprocity of a fixed operator.
 
+### Waveguide accuracy against the fine references
+
+The [independent waveguide evaluations](validation/l0-guide-rtx5080.json)
+use the modal projection and launch normalization in
+[waveguide.py](../code/general/waveguide.py) and [cases.py](../code/general/cases.py).
+At each wavelength take the relative L2 error of the vector of complex
+mode amplitudes against `(4 a10 − a20) / 3`, then average the 11 errors.
+In the two independent FP32 runs the maximum absolute difference
+was 1.79e−7 in the relative errors and 4.77e−7 in modal power.
+The linked JSON retains both sets of curves. The integrated results
+reproduce all eight rows of
+[Supplementary Table 11](https://arxiv.org/pdf/2612.15160v2) at its
+displayed precision.
+
+| Device | Classical 60 nm | L0 60 nm | Fine 20 nm |
+| --- | ---: | ---: | ---: |
+| Silicon S-bend | 11.281% | 1.244% | 1.522% |
+| Silicon coupler | 0.408% | 3.107% | 0.646% |
+| Silicon freeform 1 | 15.779% | 7.616% | 7.897% |
+| Silicon freeform 2 | 7.537% | 5.357% | 5.678% |
+| Index 2.4 freeform 1 | 3.054% | 1.991% | 2.366% |
+| Index 2.4 freeform 2 | 2.329% | 1.816% | 2.506% |
+| Index 2.0 freeform 1 | 0.589% | 0.318% | 0.676% |
+| Index 2.0 freeform 2 | 0.293% | 0.346% | 0.663% |
+| Mean over devices | 5.159% | 2.724% | 2.744% |
+
+L0 reduced the error on six devices compared to the classical input
+and on seven compared to the 20 nm solver. Both the coupler and the
+second index 2.0 device were already accurate within 0.5% on the
+classical grid and got worse with L0. These are nondispersive waveguide
+indices, including the `sin_free*` pair. The SiN stack study below
+uses dispersive materials.
+
+From `code/general`, use fresh CASES and evaluation outputs for these
+runs. Fine reference generation reuses a 10 nm straight-guide launch
+on each material platform. In this test both coarse engines see the
+same fine files.
+
+```bash
+SPLG_ENGINE=torchfdtd python cases.py guide CASES
+for engine in reference torchfdtd; do
+  SPLG_ENGINE=$engine python evaluate.py models/L0 DATA CASES "guide-$engine.json" guide
+done
+```
+
 ### Transfer to dispersive SiN stacks
 
 The general network sees a different real permittivity at each wavelength.
