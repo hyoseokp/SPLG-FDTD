@@ -314,11 +314,11 @@ def coarse_classical_fast(rho, H_nm, eps_inf_tio2, P, sigma=0.5):
     """coarse_classical_vox with the per-octant work in one fused CUDA kernel (prep_cuda.classical, hand-written
     backward); same outputs (T, (Wx, Wy, Wz))."""
     import prep_cuda
-    import yee3d_torch as yt
+    from engine import oct_diagonals
     eps_ref = float(n_sellmeier(LAMBDA_REF_NM) ** 2)
     T, Bd = prep_cuda.classical(rho, _smoothed(rho, sigma), P, cm.grid_spec(60)["k_slab"][0], eps_ref, eps_inf_tio2,
                                 cm.EPS_SIO2)
-    return T, yt.oct_diagonals(Bd)
+    return T, oct_diagonals(Bd)
 
 
 def coarse_classical_vox(rho, H_nm, eps_inf_tio2, P, sigma=0.5):

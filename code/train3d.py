@@ -20,7 +20,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 import common as cm
-import cuda_yee as cu
+from engine import cu
 import metrics as mt
 import train_closure as tc
 import vol3d

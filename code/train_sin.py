@@ -60,10 +60,9 @@ if __name__ == "__main__" and "LOCAL_RANK" in os.environ:                       
     cupy.cuda.Device(torch.cuda.current_device()).use()                          # the solver kernels run on it too
 sin.install(a.H, a.T_fs, a.clad)
 import common as cm  # noqa: E402
-from engine import ENGINE, cu, schedule  # noqa: E402
+from engine import ENGINE, cu, oct_diagonals, paper_data  # noqa: E402
 import metrics as mt  # noqa: E402
 import train_closure as tc  # noqa: E402
-import yee3d_torch as yt  # noqa: E402
 
 DX, KEEP = 60, tc.KEEP
 SLAB0 = -sin.Z_LO_NM // DX                        # node plane of z = 0 (18)
@@ -98,7 +97,7 @@ ClosureTiO2 = ClosureSiN
 
 
 def apply_closure(net, rho, T, W, eps_inf_t):
-    return _apply(net, rho, T, W, eps_inf_t, diagonal=yt.oct_diagonals, tile=TILE)
+    return _apply(net, rho, T, W, eps_inf_t, diagonal=oct_diagonals, tile=TILE)
 
 
 def solver_inputs(co, net, rho):
@@ -172,12 +171,8 @@ class Coarse:
     def __init__(self, device):
         self.dev = device
         fit = json.load(open(Path(__file__).with_name("k0n0_coarse_sin.json")))["60"]   # air, silica, SiN + M
-        if ENGINE == "reference":
-            self.grid = yt.Grid(DX, fit["dt"])
-            self.sim = yt.Simulation(self.grid, device)
-        else:
-            self.sim = schedule(DX, fit, device, torch.float32, yt.source_waveform)
-            self.grid = self.sim.g
+        self.sim = paper_data(DX, fit, device)
+        self.grid = self.sim.g
         self.cy = cu.CudaYee(self.sim, fit["k0"], fit["n0"])
         if ENGINE == "torchfdtd":
             self.cy.graph = os.environ.get("LH_CUDA_GRAPH", "0") == "1"

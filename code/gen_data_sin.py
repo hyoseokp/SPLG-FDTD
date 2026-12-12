@@ -29,9 +29,8 @@ ap.add_argument("--plain", action="store_true", help="plain Yee reference grids 
 a = ap.parse_args()
 sin.install(a.H, a.T_fs, a.clad)
 import common as cm  # noqa: E402
-import cuda_yee as cu  # noqa: E402
+from engine import cu, paper_data  # noqa: E402
 import metrics as mt  # noqa: E402
-import yee3d_torch as yt  # noqa: E402
 from gen_data import KEEP  # noqa: E402
 
 GRIDS = (20, 10)
@@ -40,8 +39,9 @@ GRIDS = (20, 10)
 def solver(dx):
     fit = None if a.plain else json.load(open(Path(__file__).with_name("k0n0_fine_sin.json")))[str(dx)]
     dt = 0.99 / np.sqrt(3) if a.plain else fit["dt"]
-    g = yt.Grid(dx, dt)
-    sim = yt.Simulation(g, "cuda")
+    control = {"dt": dt, "k0": (0.,)*6, "n0": (0.,)*6}
+    sim = paper_data(dx, control if a.plain else fit, "cuda")
+    g = sim.g
     cy = cu.CudaYee(sim, None if a.plain else fit["k0"], None if a.plain else fit["n0"])
     eps_inf, coef, err = sin.fit_poles(dx, dt)
     cy.set_poles(coef, None if a.plain else fit["m"])                  # M goes with the corrected stencils

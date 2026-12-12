@@ -111,11 +111,11 @@ def coarse_classical_fast(rho, eps_inf_sin, P, sigma=0.5):
     voxels with SiO2 gap fill, subpixel-smoothed tensor linearized at the mid-band SiN permittivity (prep_cuda.classical), silica
     outside the stack up to the cladding top, air above."""
     import prep_cuda
-    import yee3d_torch as yt
+    from engine import oct_diagonals
     spec = cm.grid_spec(60)
     T, Bd = prep_cuda.classical(rho, tio2._smoothed(rho, sigma), P, spec["k_slab"][0], eps_ref(), eps_inf_sin, cm.EPS_SIO2,
                                 eps_bg=cm.EPS_SIO2, k_air=spec["k_air"])
-    return T, yt.oct_diagonals(Bd)
+    return T, oct_diagonals(Bd)
 
 
 def node_window_volume(rho, net0, nnet):

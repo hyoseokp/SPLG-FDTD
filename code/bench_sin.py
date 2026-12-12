@@ -41,7 +41,7 @@ def setup(L_um):
     import common as cm
     importlib.reload(cm)
     sin.install(H, T_fs)
-    for m in ("tfd_ref", "yee3d_torch", "cuda_yee", "metrics", "train_closure", "train_sin"):
+    for m in ("tfd_ref", "yee3d_torch", "engine", "cuda_yee", "metrics", "train_closure", "train_sin"):
         if m in sys.modules:
             importlib.reload(sys.modules[m])
     return cm
@@ -50,7 +50,7 @@ def setup(L_um):
 rows = []
 for L in widths + coarse_only:
     cm = setup(L)
-    import cuda_yee as cu
+    from engine import cu
     import train_sin as tt
     import yee3d_torch as yt
     row = dict(L_um=L, H_nm=H, T_fs=T_fs, wavelengths=len(cm.LAMBDAS_NM))

@@ -17,7 +17,9 @@ dev, WINDOW, WINDOWS = "cuda", 20000, 3
 fit = json.load(open(Path(__file__).with_name("k0n0_60_0.42.json")))
 sv.install(H_nm=360, T_fs=20.0, period_nm=1200, lam=np.linspace(600, 1600, 5))
 s = sv.Solver(60, stencils=fit)
-P, n, sim = s.g.nz + 1, s.n, s.sim
+P, n = s.g.nz + 1, s.n
+# Keep the independent power-iteration diagnostic for either field backend.
+sim = yt.Simulation(yt.Grid(60, fit["dt"]), dev)
 k0, n0 = torch.tensor(fit["k0"], device=dev), torch.tensor(fit["n0"], device=dev)
 g = torch.Generator(dev).manual_seed(0)
 
