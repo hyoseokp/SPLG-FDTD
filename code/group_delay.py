@@ -5,7 +5,7 @@ SiO2 cladding) is mirror-unfolded, zero-padded and propagated back through the u
 top of the SiN stack (angular spectrum, propagating waves only; amplitude of the interface transmission ignored, so the
 phase and hence the delay are exact for each plane wave). Per cell, the unwrapped phase is fitted linearly in omega over
 the band (|E| weights) after averaging the complex field over 0.3 um pupil cells, by a quadratic polynomial in omega
-whose linear coefficient at the band centre is the group delay (as in the voxel-lens paper); L(r) = c [tau(0) - tau(r)]
+whose linear coefficient at the band centre is the group delay; L(r) = c [tau(0) - tau(r)]
 is azimuthally averaged with |E|^2 weights, and the power within +-0.28 um of the requirement ((pi/2) / (k_420 - k_670))
 is reported per ring. The requirement is that
 of an ideal lens: a unit-amplitude wave converging on the focus (f above the cladding top) at the exit plane, propagated
