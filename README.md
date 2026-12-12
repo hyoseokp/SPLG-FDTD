@@ -16,6 +16,7 @@ network. The original solvers are retained for comparison.
 
 * [Install the two branches and migrate a study](docs/MIGRATION.md)
 * [Run an end-to-end density gradient](examples/metric.py)
+* [Reproduce the L0 result on 60 held-out structures](docs/VALIDATION.md#published-general-dielectric-model)
 * [Check numerical parity, convergence and matched GPU costs](docs/VALIDATION.md)
 
 ## Results from the paper

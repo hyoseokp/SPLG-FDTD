@@ -42,7 +42,9 @@ launches here use FP32 or FP64. Mixed precision is outside the tested path.
 
 The source tree and wheel include the [L0 model](../code/general/models/L0)
 trained for 4,000 iterations on 168 random structures. No download or
-training step is needed. This example differentiates a raw exit signal
+training step is needed. The [60-device comparison](VALIDATION.md#published-general-dielectric-model)
+and [inverse-design benchmark](VALIDATION.md#general-dielectric-with-l0)
+use these weights. This example differentiates a raw exit signal
 with respect to every fine permittivity voxel.
 
 ```python

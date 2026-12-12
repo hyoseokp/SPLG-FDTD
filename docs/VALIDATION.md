@@ -118,6 +118,78 @@ random factors. This deliberately stresses stability beyond the general
 fit's n≤3.5 accuracy band. It does not test a trained general model or
 establish stability for an arbitrary material or absorbing layer.
 
+## Published general dielectric model
+
+We rebuilt the paper's three held-out sets using the [published L0
+checkpoint](../code/general/models/L0) from 3ca702c. The
+[per-device results](validation/general-l0-rtx5080.json) include the
+checkpoint SHA-256, incident wave counts, valid frequency counts,
+refractive indices and separate errors for both engines and the package.
+The measurements use one RTX 5080 in FP32, deterministic cuDNN and TF32
+disabled. The same model is used for all 60 structures.
+
+| Held-out set | Valid device-frequency pairs | Classical B and C | L0 B, C and package | Fine 20 nm | L0 improves on classical |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Unseen structures in the training distribution | 588 | 23.77% | 6.20% | 7.76% | 19/20 |
+| Omitted index interval 2.2–2.5 | 613 | 25.13% | 5.95% | 6.28% | 20/20 |
+| Silicon, index 3.48 | 340 | 53.74% | 13.30% | 13.19% | 20/20 |
+| All, weighted equally by device | 1,541 | 34.21% | 8.48% | 9.08% | 59/60 |
+
+The maximum measured relative L2 difference in the complex diffraction
+orders between the original and integrated solvers was zero, for both
+classical and learned inputs. Rebuilding the learned input independently
+with `Closure.from_pretrained("general")` also gave zero difference in the
+octants and orders. This checks all returned orders before masking. For a
+separate check through the public simulation and gradients see
+[Same operator](#same-operator).
+
+L0 reduced the mean error by 75.21% relative to the classical 60 nm
+calculation. The lattice with seed 900019 was worse, from 13.43% to
+15.38%. L0 beat the 20 nm result on 32 of 60 devices and had a slightly
+higher mean error on silicon. The 20 nm calculation contributes to the
+extrapolated reference, so the comparison to that column is correlated.
+
+### Inputs and error definition
+
+The 60 nm grid has 30×30×56 cells and eight symmetric CPML cells per end.
+The period is 1,800 nm and the device height is 1,200 nm. The source and
+monitor are at z indices 10 and 46. At Courant number 0.42 the 1,190 steps
+span 100.029 fs. We used the original incident profiles and normalized the
+two transverse complex amplitudes to a homogeneous silica run. The 10 and
+20 nm references use the paper's fine stencils, Courant number 0.45 and
+tangential edge averages. We regenerated them with the integrated engine
+and paper grading. The 60 nm comparison used TorchFDTD c101164.
+
+For each of 40 uniformly spaced frequencies spanning 410–1,700 nm, take
+the L2 norm of the difference from `(4 o10 − o20) / 3` divided by the
+reference norm. The norm combines Ex and Ey and the orders with both
+indices from −6 through 6 and transverse wavenumber below 0.999 times
+the free-space wavenumber. Average only the wavelengths with at least
+3.5 coarse cells per wavelength at the device's highest index. Average
+those device means with equal weight. The extrapolation estimates a
+continuum solution and has its own discretization error.
+
+### Regenerate all 60 devices
+
+From the checkout, use an empty DATA directory for a new set. Each fine
+solve is saved in a shard, so rerunning the commands can resume a study.
+
+```bash
+cd code/general
+export SPLG_ENGINE=torchfdtd
+python gen_data.py DATA train 900000 20 2
+python gen_data.py DATA gap 910000 20 2
+python gen_data.py DATA si 920000 20 2
+python validate_l0.py DATA --output l0.json
+```
+
+The split called `train` here uses held-out seeds beginning at 900000.
+For a short check, generate the first train shard with `900000 2 2`
+and pass `--groups train --count 1` to the validator. It checks the seed
+sequence and model tensors, then fails on nonfinite errors or excessive
+engine or preparation differences. See also the [inverse-design
+timing](#general-dielectric-with-l0).
+
 ## Scattering and mesh refinement
 
 [Raw results](validation/physics.json). Normally incident Ey, 520, 580
