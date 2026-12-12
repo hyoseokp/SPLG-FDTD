@@ -67,6 +67,26 @@ steps. The maximum norm relative to the starting field was 1.14005 in
 FP32 and 1.13769 in FP64. This test bounds observed growth. Energy
 conservation is tested separately with the staggered quadratic invariant.
 
+### Long-time comparison with the paper solver
+
+[Reference samples](validation/stability-reference.json) and
+[integrated samples](validation/stability-torchfdtd.json) record the
+same 30 peak field norms. Each backend ran five seeded material cases
+with periodic faces and again with Bloch phase (1.1, −0.6) rad. On a
+20×20×42 grid we disabled the absorbers and measured the Euclidean
+norm every 100 steps in three consecutive 20,000-step windows after
+the drive. The largest ratio of any window peak to its first-window
+peak was 1.01717. The smallest estimated eigenvalue of K was 0.00423.
+The independent power iteration in the reference code gave a maximum
+squared CFL ratio of 0.46088. The JSON key `certificate` is inherited
+from the original script. A power iteration is a diagnostic estimate.
+
+The cases use classical random dielectric volumes up to n=3.6, three
+levels of random Cholesky corrections and one vacuum tensor with
+random factors. This deliberately stresses stability beyond the general
+fit's n≤3.5 accuracy band. It does not test a trained general model or
+establish stability for an arbitrary material or absorbing layer.
+
 ## Scattering and mesh refinement
 
 [Raw results](validation/physics.json). Normally incident Ey, 520, 580
@@ -257,7 +277,9 @@ cd general
 python test_general.py
 python test_bloch.py
 python test_waveguide.py
-python test_stability.py
+for mode in reference torchfdtd; do
+  SPLG_ENGINE=$mode python test_stability.py --output "stability-$mode.json"
+done
 ```
 
 * On seed 2, the original and integrated 10 and 20 nm complex order arrays
