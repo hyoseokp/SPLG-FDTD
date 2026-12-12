@@ -176,3 +176,37 @@ def test_paper_schedule_rejects_relabelled_or_unfitted_stencils():
     for dx, candidate in ((20, row), (60, dict(row, dt=0.4)), (60, dict(row, k0=row["n0"]))):
         with pytest.raises(ValueError, match="calibration"):
             schedule(dx, candidate, "cpu", torch.double, np.zeros_like)
+
+
+@pytest.mark.cuda
+@gpu
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_uniform_sin_reverse_vs_checkpoint(dtype, monkeypatch):
+    """Exercise the migration example, including warmup, capture and replay."""
+    from torchfdtd.hodge import CUDAOptions
+
+    monkeypatch.setattr(torch.backends.cudnn, "allow_tf32", False)
+    monkeypatch.setattr(torch.backends.cudnn, "deterministic", True)
+    net = Closure.from_pretrained("sin").to("cuda", dtype)
+    rho = torch.full((1, 18, 24, 24), 0.4, dtype=dtype, device="cuda", requires_grad=True)
+    with torch.no_grad():
+        g = net(rho).grid(256, (0.52, 0.58, 0.65))
+    t = torch.arange(g.steps, device=rho.device, dtype=dtype) - 32
+    wave = torch.cos(2 * torch.pi * g.courant * g.dx * t / 0.58) * torch.exp(-((t / 10) ** 2))
+    sim = HodgeSimulation(g, wave, engine="cuda", chunk=12)
+    reverse = CUDAOptions(reverse=(11, 41), trace="device", graph=True, active=(14, 28))
+
+    def solve(options):
+        mat = net(rho)
+        with pytest.warns(RuntimeWarning, match="Lanczos"):
+            y = sim.run(metric=mat.metric, poles=mat.poles, cuda=options)
+        power = y[:, :, 0].mean((-2, -1)).abs().square().mean()
+        return y.detach(), torch.autograd.grad(power, rho)[0]
+
+    baseline, expected = solve(None)
+    assert expected.norm() > 0
+    for _ in range(3):
+        field, grad = solve(reverse)
+        errors = relative(field, baseline), relative(grad, expected)
+        print(dtype, "SiN reverse vs checkpoint field and density VJP", errors)
+        assert max(errors) < (3e-5 if dtype == torch.float32 else 2e-12)

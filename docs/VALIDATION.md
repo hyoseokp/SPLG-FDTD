@@ -39,6 +39,7 @@ comparisons use the published SiN checkpoint.
 | Same Bloch solve, adjoint with respect to octants | 0 | 3.29e−16 |
 | Published SiN, independent schedule and material assembly, 20 fs | 0 | 1.06e−14 |
 | Same SiN run, density gradient | 1.71e−8 | 1.27e−14 |
+| Uniform SiN example, reconstructed vs checkpointed density gradient | 2.08e−6 | 2.69e−15 |
 | Classical quadrants, 3D octants and TiO₂ training calls, orders and coefficient gradients | 0 | not run |
 
 A stores interleaved components and updates E with inverse permittivity.
@@ -47,6 +48,15 @@ The difference from A is consistent with rounding in these products
 and field/monitor updates. The independent tests also include different
 summation order in material preparation and construction of the complex
 DFT weights. Reusing fully prepared tensors isolates the field loop.
+
+The uniform SiN comparison uses the [migration example](MIGRATION.md)
+and its coherent power objective. Fields were identical through graph
+warm-up, capture and replay. The relative gradient error in FP32 grew
+to 1.04e−4 with cuDNN TF32 convolutions enabled (maximum absolute
+difference 1.75e−8). Disabling TF32 reduced that maximum to 2.84e−10.
+The active-plane restriction alone introduced no difference here.
+These results compare storage modes **within C**. The separate SiN
+test above compares two engines with the same storage mode.
 
 The TorchFDTD tests additionally check the 25 taps at boundaries, phase
 speeds, positivity, staggered energy, flux divergence, reciprocal pair

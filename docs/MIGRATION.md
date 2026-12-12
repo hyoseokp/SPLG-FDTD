@@ -41,6 +41,9 @@ import torch
 from splg import Closure
 from torchfdtd.hodge import HodgeSimulation, CUDAOptions
 
+# Use full FP32 convolutions for gradient comparisons.
+torch.backends.cudnn.allow_tf32 = False
+torch.backends.cudnn.deterministic = True
 net = Closure.from_pretrained("sin").cuda()
 rho = torch.full((1, 18, 24, 24), 0.4, device="cuda", requires_grad=True)
 material = net(rho)
@@ -74,6 +77,9 @@ network. The lower active node must have zero off-diagonal coupling if it
 has a half-edge below the active interval. Leave a two-plane margin around
 nonzero W for the coupling stencil. Use the default checkpoint path for
 full-domain gradients. Recompute a fresh forward for each backward.
+The example disables TF32 for the network. These are process settings.
+The library leaves them to the caller. For a small gradient, compare
+with a checkpointed run and repeat in FP64 before choosing a storage mode.
 Use `trace="cpu"` or multiple segments without graph replay to reduce
 device record storage. Inspect [the engine notes](https://github.com/hyoseokp/TorchFDTD/blob/codex/nonlocal-hodge/docs/HODGE.md)
 for units, memory formulas, CFL checks and unsupported combinations.

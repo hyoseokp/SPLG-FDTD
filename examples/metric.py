@@ -41,4 +41,8 @@ def example(sin=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--sin", action="store_true", help="Use the released SiN checkpoint on GPU")
-    example(parser.parse_args().sin)
+    args = parser.parse_args()
+    if args.sin:
+        torch.backends.cudnn.allow_tf32 = False
+        torch.backends.cudnn.deterministic = True
+    example(args.sin)
