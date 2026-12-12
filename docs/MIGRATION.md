@@ -178,6 +178,7 @@ so use a separate output directory to train a new model.
 | `prep_cuda`, `general/closure.py`, SiN training class | Existing script imports are retained. Shared model and preparation code ships inside `splg`. |
 | `train_sin.py`, `train_tio2.py`, `train3d.py`, `train_closure.py` | Original CLIs. They use the selected engine for field solves and adjoints. Earlier nondispersive scripts retain their original grid adapter and independent power-iteration checks. |
 | `gen_data_sin.py`, `general/gen_data.py` | Fine-grid reference solves use the selected engine. Use a fresh output directory per engine to avoid reusing a shard. For only the 48 held-out SiN devices, pass `HELD 0 48 1 --seed-stride 10` to `gen_data_sin.py`. The default stride of one retains the full training split. |
+| `general/sin_per_wavelength.py` | Uses the selected engine on both grids. Pass `models/L0` to test the general dielectric model without retraining. Use `--batch-wavelengths 2` to limit device memory. The JSON `valid` mask identifies wavelengths resolved by the general stencil. |
 | `design_lens_d4.py` and its distributed version | SPLG handles the lens, symmetry weights and objective. The engine supplies mirror ghosts, time steps and transposes. |
 | `dist_yee.py` | The integrated path delegates strip stepping to TorchFDTD. The distributed training layout and density exchange remain study-specific. |
 
@@ -209,6 +210,40 @@ fine-grid verification paths still use these directly. In particular,
 the original TiO₂ 20 nm fit does not pass the new conservative
 nondispersive bound. The TiO₂ data generator remains a reference experiment.
 Do not use the 60 nm SiN checkpoint for a different material or voxel size.
+
+## Evaluating L0 on the dispersive SiN stacks
+
+The general model has no Lorentz poles. The transfer experiment assigns
+the SiN permittivity at one wavelength and reads only that DFT channel.
+It repeats this process at all 50 wavelengths. The SiN-specific
+model includes the pole dynamics and evaluates the whole
+band in one solve. Use the SiN-specific model for broadband SiN design.
+
+From `code/`, generate the 48 held-out structures without the other
+432 training structures. Files are keyed by seed. Use a new directory
+when changing the split, grid or spectrum.
+
+```bash
+export SPLG_ENGINE=torchfdtd
+export LH_PERIOD_NM=2400
+export LH_LAMBDAS_NM=$(cat lambdas50.txt)
+python gen_data_sin.py HELD 0 48 1 --seed-stride 10
+python train_sin.py HELD EVAL_SIN --val 48 --eval-only _closure_sin/closure.pt
+cd general
+python sin_per_wavelength.py models/L0 ../HELD per-wave.json 48 2 --batch-wavelengths 2
+```
+
+The last two positional counts select up to 48 held-out stacks and two
+additional fine-grid spot checks, each at five wavelengths. For a short
+run, generate one stack with `HELD 240 1 1` and pass `1 0` to the
+per-wavelength script. The script retains the paper's full spectrum and
+warns about the eight wavelengths from 410 to 436.6 nm below 3.5 coarse
+cells per wavelength in bulk SiN. Use the 42 entries with `valid=true`
+for the resolved-band comparison. Both evaluation paths check the
+generator's `meta.json` before loading the data. Resuming generation
+also checks the saved physical settings and seed lists. Old shards may
+lack some metadata. For these, verify the schedule manually. The
+per-wavelength test expects dispersion-corrected fine references.
 
 ## Fitting a different band
 

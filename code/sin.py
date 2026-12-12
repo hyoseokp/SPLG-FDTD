@@ -31,8 +31,10 @@ at or below that of a 1920 nm stack at 70 fs.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -80,6 +82,23 @@ def install(H_nm: int = 3840, T_fs: float = 130.0, clad_nm: int = 600):
 
 
 # ----------------------------------------------------------------------------- reference grids (20, 10 nm)
+def reference_schedule(T_fs, keep):
+    """Physical inputs shared by SiN data generation and the two evaluation scripts."""
+    return dict(period_nm=cm.PERIOD_NM, H_nm=H_NM, clad_nm=CLAD_NM, T_fs=T_fs,
+                src_gap_nm=SRC_GAP_NM, mon_gap_nm=MON_GAP_NM, pml_nm=PML_NM,
+                lambdas_nm=list(cm.LAMBDAS_NM), keep=keep)
+
+
+def check_reference(folder, expected):
+    """Older datasets can lack some or all metadata. Reject known mismatches before a GPU run."""
+    path = Path(folder) / "meta.json"
+    if path.is_file():
+        saved = json.loads(path.read_text(encoding="utf8"))
+        for key, value in expected.items():
+            if key in saved and saved[key] != value:
+                raise ValueError(f"{key} in {path} does not match the SiN evaluation schedule")
+
+
 def _raster10(rho):
     """Density and background permittivity on 10 nm layers from Z_LO to Z_HI (rho: (Z, n, n) voxels of 20 nm)."""
     below, above = -Z_LO_NM // 10, (cm.Z_HI_NM - H_NM) // 10

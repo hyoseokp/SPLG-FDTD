@@ -277,6 +277,8 @@ def _allreduce(x, world):
 
 if __name__ == "__main__":
     import torch.distributed as dist
+    for folder in a.data.split(","):
+        sin.check_reference(folder, sin.reference_schedule(a.T_fs, KEEP))
     world, rank = int(os.environ.get("WORLD_SIZE", "1")), int(os.environ.get("RANK", "0"))
     dev = f"cuda:{torch.cuda.current_device()}"
     if world > 1:

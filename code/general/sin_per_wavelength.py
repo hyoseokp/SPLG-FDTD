@@ -1,6 +1,6 @@
-"""The network of train.py on the 48 held-out SiN stacks of train_sin.py, with the dispersion of SiN taken
-into account exactly: the response of a linear medium at one wavelength depends on the permittivity at that wavelength only, so every
-wavelength has its own run with eps = eps_SiN(lambda) and is read at that wavelength alone. No retraining, no poles.
+"""Transfer the general network to the 48 held-out SiN stacks without retraining.
+Use eps_SiN(lambda) in a separate nondispersive run per wavelength and read only that DFT channel.
+Finite time windows and discrete pole fits can affect the comparison with broadband Lorentz runs.
 
 Same layout, source, time window, orders and Richardson reference (computed with the Lorentz poles) as train_sin.evaluate.
   octants    classical model of train_sin.py, one run per wavelength (there, with poles: 0.2042)
@@ -8,16 +8,30 @@ Same layout, source, time window, orders and Richardson reference (computed with
   learned    correction network on it (the network trained on SiN, with poles: 0.0832; 20 nm grid: 0.1297)
   check20    20 nm grid, one run per wavelength, against the stored 20 nm run with poles (first CHECK stacks, 5 wavelengths)
 
-usage: python sin_per_wavelength.py MODEL_DIR DATA_SIN OUT.json [STACKS CHECK]"""
+usage: python sin_per_wavelength.py MODEL_DIR DATA_SIN OUT.json [STACKS CHECK] [--batch-wavelengths N]
+Use models/L0 for the published general dielectric network. SPLG_ENGINE selects both grid solvers.
+"""
+import argparse
 import json
 import os
 import sys
 import time
+import warnings
 from pathlib import Path
 
 CODE = Path(__file__).resolve().parents[1]
-model, data, dst = sys.argv[1:4]
-stacks, check = (int(v) for v in (sys.argv[4:6] or (48, 2)))
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("model")
+parser.add_argument("data")
+parser.add_argument("dst")
+parser.add_argument("stacks", type=int, nargs="?", default=48)
+parser.add_argument("check", type=int, nargs="?", default=2)
+parser.add_argument("--batch-wavelengths", type=int, default=10, help="reduce to fit a smaller GPU")
+args = parser.parse_args()
+if args.stacks < 1 or args.check < 0 or args.batch_wavelengths < 1:
+    parser.error("Use positive stack and wavelength counts and a non-negative check count")
+model, data, dst = args.model, args.data, args.dst
+stacks, check = args.stacks, args.check
 sys.argv = sys.argv[:1]
 os.environ["LH_LAMBDAS_NM"] = (CODE / "lambdas50.txt").read_text().strip()
 os.environ["LH_PERIOD_NM"] = "2400"
@@ -28,21 +42,34 @@ import torch  # noqa: E402
 import train_sin as ts  # noqa: E402  (installs the layout of the SiN stacks)
 import sin  # noqa: E402
 import common as cm  # noqa: E402
-import cuda_yee as cu  # noqa: E402
+from engine import cu, paper_data  # noqa: E402
 import metrics as mt  # noqa: E402
 import tio2  # noqa: E402
-import yee3d_torch as yt  # noqa: E402
 import closure as cl  # noqa: E402
 import solver as sv  # noqa: E402
 
 LAM = np.array(cm.LAMBDAS_NM)
-NF, CHUNK = len(LAM), 10
-EPS = torch.tensor(sin.n_sin(LAM) ** 2, dtype=torch.float32, device="cuda")
-c = torch.load(Path(model) / "last.pt", map_location="cuda")
-net = cl.Closure().cuda()
-net.load_state_dict(c["net"])
-net.eval().requires_grad_(False)
-st = c["stencils"]
+NF, CHUNK = len(LAM), args.batch_wavelengths
+# Old shards may not include metadata. When available, check the physical
+# schedule before comparing orders that happen to have the same shape.
+for folder in data.split(","):
+    try:
+        sin.check_reference(folder, dict(sin.reference_schedule(ts.a.T_fs, ts.KEEP), plain=False))
+    except ValueError as exc:
+        parser.error(str(exc))
+
+index = sin.n_sin(LAM)
+valid = LAM >= sv.MIN_PPW * 60 * index
+if not valid.all():
+    warnings.warn(
+        f"Replaying the paper spectrum. {(~valid).sum()} wavelengths fall below "
+        f"{sv.MIN_PPW} cells per wavelength in SiN. Use 'valid' to select the resolved band.",
+        stacklevel=1,
+    )
+EPS = torch.tensor(index ** 2, dtype=torch.float32, device="cuda")
+net, st = cl.load_net(model)
+if net is None:
+    parser.error("Pass a network directory such as models/L0")
 
 
 def volume(rho, f):
@@ -62,22 +89,34 @@ def own(E, f, dx, ref):
 
 
 def coarse():
-    cy = cu.CudaYee(yt.Simulation(yt.Grid(60, st["dt"]), "cuda"), st["k0"], st["n0"])
+    cy = cu.CudaYee(paper_data(60, st, "cuda"), st["k0"], st["n0"])
     P = cy.g.nz + 1
     return cy, P, cu.run(cy, ts.vol_iso(P, cy.g.n, "cuda"))[0, :, 0].mean((-1, -2))
 
 
 def fine():
     fit = json.load(open(CODE / "k0n0_fine_sin.json"))["20"]
-    cy = cu.CudaYee(yt.Simulation(yt.Grid(20, fit["dt"]), "cuda"), fit["k0"], fit["n0"])
+    cy = cu.CudaYee(paper_data(20, fit, "cuda"), fit["k0"], fit["n0"])
     run = lambda e: cu.run_edges(cy, *[1 / tio2._edge_means(e.repeat_interleave(2, 0).repeat_interleave(2, 1).repeat_interleave(2, 2), 2, d)[None] for d in "xyz"])
     hom = torch.full(((cm.Z_HI_NM - cm.Z_LO_NM) // 20, 120, 120), cm.EPS_SIO2, device="cuda")
     return run, run(hom)[0, :, 0].mean((-1, -2))
 
 
+def save(result):
+    raw = json.dumps(result, allow_nan=False)
+    path = Path(dst)
+    tmp = path.with_name("." + path.name + ".tmp")
+    tmp.write_text(raw + "\n", encoding="utf8", newline="\n")
+    tmp.replace(path)
+
+
 with torch.no_grad():
     rho, truth, o20, o10, seed, meta = ts.load(data)
     va = np.flatnonzero(seed % 10 == 0)[:stacks]
+    if not len(va) or truth.shape[1] != NF:
+        raise ValueError("Expected held-out SiN stacks (seed divisible by 10) at all 50 wavelengths")
+    if len(np.unique(seed[va])) != len(va):
+        raise ValueError("Duplicate held-out SiN seeds. Check for overlapping datasets.")
     mask = mt.crop_orders(torch.tensor(mt.propagating_mask(cm.PERIOD_NM // 60, cm.LAMBDAS_NM)), 2 * ts.KEEP + 1).numpy()
     cy, P, ref = coarse()
     R = {k: [] for k in ("octants", "classical", "learned", "yee20")}
@@ -95,9 +134,10 @@ with torch.no_grad():
         R["yee20"].append(mt.rel_error(o20[i:i + 1].cuda(), t, mask)[0].cpu().numpy())
         if j % 8 == 7 or j < 2 or j == len(va) - 1:
             print(j + 1, {k: round(float(np.mean(v)), 4) for k, v in R.items()}, f"{time.time() - t0:.0f} s", flush=True)
-    out = dict(model=model, lambdas=LAM.tolist(), seed=seed[va].tolist(), stack=[meta[int(i)].get("stack", "?") for i in va],
+    out = dict(model=model, lambdas=LAM.tolist(), valid=valid.tolist(), seed=seed[va].tolist(),
+               stack=[meta[int(i)].get("stack", "?") for i in va],
                **{k: np.array(v).tolist() for k, v in R.items()})
-    json.dump(out, open(dst, "w"))
+    save(out)
     if check:
         del cy
         run, ref = fine()
@@ -111,5 +151,5 @@ with torch.no_grad():
                 d = float((((q[0] - p).abs() ** 2 * m).sum() / (p.abs() ** 2 * m).sum()).sqrt())
                 out["check20"].append([int(seed[i]), float(LAM[f]), d])
                 print("20 nm, one run per wavelength against poles: seed", int(seed[i]), f"{LAM[f]:.0f} nm {d:.4f}", flush=True)
-        json.dump(out, open(dst, "w"))
+        save(out)
 print("ALL DONE", flush=True)

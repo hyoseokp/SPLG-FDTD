@@ -64,6 +64,8 @@ def exit_orders(s, rho):
 if __name__ == "__main__":
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    schedule = dict(sin.reference_schedule(a.T_fs, KEEP), grids=list(GRIDS), plain=a.plain)
+    sin.check_reference(out, schedule)
     requested = range(a.start, a.start + a.count * a.seed_stride, a.seed_stride)
     pending = []
     for offset in range(0, a.count, a.shard):
@@ -87,10 +89,11 @@ if __name__ == "__main__":
             E = cu.run_edges(S[dx]["cy"], *[torch.full_like(e, 1 / cm.EPS_SIO2)[None] for e in eps], W=[w[None] for w in W])
         e_ref[dx] = E[0, :, 0].mean((-1, -2))
         del z, eps, W, E  # independent normalization buffers can exceed 800 MiB at 10 nm
-    json.dump(dict(grids=GRIDS, keep=KEEP, period_nm=cm.PERIOD_NM, lambdas_nm=list(cm.LAMBDAS_NM), H_nm=a.H, clad_nm=a.clad,
-                   T_fs=a.T_fs, plain=a.plain, steps={dx: S[dx]["g"].steps for dx in GRIDS},
-                   poles={dx: dict(eps_inf=S[dx]["eps_inf"], max_dn=S[dx]["pole_err"]) for dx in GRIDS}),
-              open(out / "meta.json", "w"), indent=1)
+    schedule.update(steps={dx: S[dx]["g"].steps for dx in GRIDS},
+                    poles={dx: dict(eps_inf=S[dx]["eps_inf"], max_dn=S[dx]["pole_err"]) for dx in GRIDS})
+    tmp = out / ".meta.tmp.json"
+    tmp.write_text(json.dumps(schedule, allow_nan=False, indent=1) + "\n", encoding="utf8")
+    tmp.replace(out / "meta.json")
     for path, seeds in pending:
         rec = dict(rho=[], meta=[], seed=seeds, **{f"o{dx}": [] for dx in GRIDS}, sec=[])
         for sd in seeds:

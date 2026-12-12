@@ -25,7 +25,10 @@ paper's symmetric CPML profile. This preserves the boundary tables at
 control uses the project profile for all three engines. The merged
 [TorchFDTD 209d922](https://github.com/hyoseokp/TorchFDTD/commit/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59)
 has the same tree as the tested combination of c101164 and 397b9a2.
-That tree passed 441 selected upstream tests and all 27 SPLG tests.
+That tree passed 441 selected upstream tests and all 29 SPLG tests.
+The [merged upstream CI run](https://github.com/hyoseokp/TorchFDTD/actions/runs/48987616106)
+passed 2,889 Python tests and 59 UI tests. In the CPU-only environment,
+17 SPLG tests passed and 12 tests that require CUDA were skipped.
 The 18 Yee control rows reproduced the original losses and derivative
 comparisons.
 The CUDA reproduction uses a GeForce RTX 5080, Windows, Python 3.11,
@@ -238,6 +241,22 @@ two runs. The paper evaluator uses PyTorch's default convolution settings
 They agree with the checkpoint's last evaluation at the displayed
 precision. The table above uses the separate TF32-disabled validation.
 
+To retain the complex arrays for an independent calculation, run the
+following from `code/general` without a PEDS checkpoint.
+
+```bash
+for engine in reference torchfdtd; do
+  SPLG_ENGINE=$engine python held_orders.py DATA "orders-$engine.npz" L0=models/L0
+done
+```
+
+The two archives had identical SHA-256 hashes on this machine. They
+contain all 60 geometry cuts and complex64 orders for the fine grid,
+Richardson extrapolation, classical model and published L0. Computing
+all the per-frequency errors again using NumPy complex128 arithmetic
+gave a maximum absolute discrepancy of 1.69e−7 from the FP32 results.
+The paper's full comparison figure also needs a separate PEDS run.
+
 The [12 grating errors](validation/l0-rcwa-rtx5080.json) were also
 identical between engines. The independent reference uses 121 harmonics
 in [rcwa1d.py](../code/general/rcwa1d.py). These are relative L2 errors
@@ -339,6 +358,40 @@ for engine in reference torchfdtd; do
     --models identity_octants corrected_diagonal --output "controls-$engine.json"
 done
 ```
+
+### Transfer to dispersive SiN stacks
+
+The general network sees a different real permittivity at each wavelength.
+It runs 50 independent nondispersive problems. The SiN network corrects
+the octants and the Lorentz coupling weights for a single broadband
+simulation. The two classical baselines differ accordingly. All four
+methods use the same 10 and 20 nm dispersive Richardson target and the
+same propagating-order mask, including both transverse polarizations.
+
+This three-device check uses a 2400 nm period, a 3840 nm stack and a
+600 nm cladding at normal incidence for 130 fs. The table shows the
+mean relative error over all 50 wavelengths on a 60 nm grid, with
+the 20 nm dispersive error in the final column.
+
+| Seed and stack | Classical per wavelength | L0 | Classical with poles | SiN with poles | 20 nm |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 240, single layer | 50.88% | 10.65% | 32.47% | 6.06% | 12.60% |
+| 250, mixed | 29.39% | 17.97% | 20.18% | 9.17% | 10.30% |
+| 260, 16 layers | 41.42% | 22.17% | 30.60% | 10.08% | 12.81% |
+| Three-device mean | 40.56% | 16.93% | 27.75% | 8.44% | 11.90% |
+| Mean over the 42 resolved wavelengths | 34.83% | 13.52% | 24.85% | 7.21% | 10.26% |
+
+The FP32 error arrays matched exactly between B and C for both models.
+The eight shortest wavelengths fall below the general stencil's 3.5
+cells per material wavelength. At five wavelengths on seed 240 the
+20 nm per-wavelength solution differed from its 20 nm Lorentz counterpart
+by 1.55% to 5.34%. A finite window and the discrete pole approximation
+can affect this comparison even before applying the CNN.
+
+Use the [SiN evaluation commands](MIGRATION.md#evaluating-l0-on-the-dispersive-sin-stacks)
+with `HELD 240 3 1 --seed-stride 10`, `--val 3` and
+`3 1 --batch-wavelengths 2` for these three devices. The full validation
+split contains 48 devices.
 
 ## Scattering and mesh refinement
 

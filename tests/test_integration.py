@@ -360,6 +360,37 @@ def test_generate_only_held_sin_stacks(tmp_path):
     assert not (tmp_path / "meta.json").exists()
     mismatch = subprocess.run(cmd, capture_output=True, text=True)
     assert mismatch.returncode != 0 and "Different seed list" in mismatch.stderr
+    # Adding a shard must never relabel the old, incompatible fields.
+    path = tmp_path / "meta.json"
+    original = json.dumps({"plain": False, "T_fs": 130})
+    path.write_text(original)
+    resume = [*cmd, "--seed-stride", "10", "--plain"]
+    failed = subprocess.run(resume, capture_output=True, text=True)
+    assert failed.returncode != 0 and "plain in " in failed.stderr
+    assert path.read_text() == original
+
+
+@pytest.mark.parametrize("general", [True, False])
+def test_sin_rejects_another_fifty_wavelength_grid(tmp_path, general):
+    """Equal array sizes can still refer to different DFT frequencies."""
+    import subprocess
+
+    (tmp_path / "meta.json").write_text(json.dumps({"lambdas_nm": list(range(450, 500))}))
+    output = tmp_path / "result.json"
+    command = [
+        sys.executable,
+        str(CODE / "general/sin_per_wavelength.py"),
+        str(CODE / "general/models/L0"),
+        str(tmp_path),
+        str(output),
+    ]
+    if not general:
+        command = [sys.executable, str(CODE / "train_sin.py"), str(tmp_path), str(output),
+                   "--eval-only", str(CODE / "_closure_sin/closure.pt")]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode != 0 and "lambdas_nm" in result.stderr
+    assert "does not match the SiN evaluation schedule" in result.stderr
+    assert not output.exists()
 
 
 def test_sin_spectrum_with_general_checkpoint():

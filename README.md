@@ -16,6 +16,7 @@ network. The original solvers are retained for comparison.
 
 * [Install the two packages and migrate a study](docs/MIGRATION.md)
 * [Run an end-to-end density gradient](examples/metric.py)
+* [Check L0 materials on CPU without generating reference fields](docs/VALIDATION.md#verify-the-materials-on-cpu-without-reference-files)
 * [Reproduce the L0 result on 60 held-out structures](docs/VALIDATION.md#published-general-dielectric-model)
 * [Check numerical parity, convergence and matched GPU costs](docs/VALIDATION.md)
 
