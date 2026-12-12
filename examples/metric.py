@@ -1,18 +1,25 @@
-"""End-to-end density gradient. Classical runs on CPU, --sin uses the published CUDA weights."""
+"""Density gradient for a CPU dielectric or a published SiN or user-supplied general CUDA model."""
 
 import argparse
 
 import torch
-
 from splg import Closure
 from torchfdtd.hodge import HodgeSimulation
 
 
-def example(sin=False):
-    if sin and not torch.cuda.is_available():
-        raise RuntimeError("The released SiN closure requires CUDA and CuPy")
-    device = "cuda" if sin else "cpu"
-    net = Closure.from_pretrained("sin").to(device) if sin else Closure()
+def example(sin=False, general=None):
+    if sin and general is not None:
+        raise ValueError("Choose one material model")
+    learned = sin or general is not None
+    if learned and not torch.cuda.is_available():
+        raise RuntimeError("The learned examples require CUDA and CuPy")
+    device = "cuda" if learned else "cpu"
+    if sin:
+        net = Closure.from_pretrained("sin").to(device)
+    elif general is not None:
+        net = Closure.from_pretrained("general", path=general).to(device)
+    else:
+        net = Closure()
     # Batched z,y,x volume of 20 nm voxels. Each coarse cell spans three voxels per axis.
     z, y, x = torch.meshgrid(
         *(torch.linspace(-1, 1, n, device=device) for n in (18 if sin else 90, 24, 24)), indexing="ij"
@@ -26,7 +33,7 @@ def example(sin=False):
         grid = material.grid(120, wavelengths, source_z=7, monitor_z=23, pml=4)
     t = torch.arange(grid.steps, dtype=rho.dtype, device=device) - 32
     wave = torch.cos(2 * torch.pi * grid.courant * grid.dx * t / 0.58) * torch.exp(-((t / 10) ** 2))
-    sim = HodgeSimulation(grid, wave, engine="cuda" if sin else "torch", chunk=12)
+    sim = HodgeSimulation(grid, wave, engine="cuda" if learned else "torch", chunk=12)
     field = sim.run(metric=material.metric, poles=material.poles)
     # Raw coherent exit signal. A transmission efficiency also needs a reference solve.
     power = field[:, :, 0].mean((-2, -1)).abs().square().mean()
@@ -40,9 +47,11 @@ def example(sin=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--sin", action="store_true", help="Use the released SiN checkpoint on GPU")
+    model = parser.add_mutually_exclusive_group()
+    model.add_argument("--sin", action="store_true", help="Use the released SiN checkpoint on GPU")
+    model.add_argument("--general", metavar="LAST.PT", help="Use your general dielectric checkpoint on GPU")
     args = parser.parse_args()
-    if args.sin:
+    if args.sin or args.general is not None:
         torch.backends.cudnn.allow_tf32 = False
         torch.backends.cudnn.deterministic = True
-    example(args.sin)
+    example(args.sin, args.general)

@@ -34,6 +34,15 @@ The distributions are `torchfdtd` and `splg-fdtd`. The Python imports are
 `torchfdtd` and `splg`. Matplotlib is needed for figure scripts. All
 launches here use FP32 or FP64. Mixed precision is outside the tested path.
 
+If you already have a general dielectric checkpoint from
+`code/general/train.py`, use the same density-gradient example with
+your local weights. A [one-sample training check](VALIDATION.md#research-script-checks)
+exercises the checkpoint format when setting up a new installation.
+
+```bash
+python examples/metric.py --general /path/to/run/last.pt
+```
+
 ## A differentiable SiN calculation
 
 ```python

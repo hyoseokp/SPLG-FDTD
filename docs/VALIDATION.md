@@ -333,6 +333,11 @@ done
 python test_d4_dist_comm.py
 python test_focal_weights.py
 cd general
+SPLG_ENGINE=torchfdtd python gen_data.py tiny-general train 3 1 1
+for mode in reference torchfdtd; do
+  SPLG_ENGINE=$mode python train.py tiny-general "general-$mode" --iters 1 --batch 1 --every 1 --seed 0
+done
+python ../../examples/metric.py --general general-torchfdtd/last.pt
 python test_general.py
 python test_bloch.py
 python test_waveguide.py
@@ -346,6 +351,13 @@ done
   1.56 µm patch gave identical losses (0.17684692) and all saved parameter
   tensors matched. The same sample was used for training and validation.
   This is a wiring check only.
+* For the general pipeline we generated one 10/20 nm shard (seed 3)
+  and used the same example for a single gradient update on both engines.
+  All eleven saved parameter tensors matched. Reloading the new
+  `last.pt` through `Closure.from_pretrained("general", path=...)` gave
+  finite fields and a nonzero finite permittivity gradient. This checks
+  the training and loading path only. No general weights are distributed
+  and no general-model accuracy estimate is based on this update.
 * With the published SiN model, the quarter-lens objective was 0.28981036,
   then 0.320789 to six decimals for both engines. The second binary
   objective was 0.437237. Both had a 1.6e−3 maximum relative gradient
