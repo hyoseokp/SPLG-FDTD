@@ -13,6 +13,7 @@ Follow [the paired install](MIGRATION.md). From the SPLG checkout:
 python -m pytest -q -s tests
 python code/validate_physics.py --output physics.json
 python code/benchmark_engines.py --output matched.json
+python code/validate_yee_adjoint.py --output adjoint-yee.json
 ```
 
 Baselines are the released TorchFDTD Yee implementation at b0a6ae3
@@ -204,6 +205,64 @@ The savings come from storing only active boundary planes and reusing
 curl workspace. Bulk FP32 was slower than B on this run. No uniform
 speed advantage is inferred. These measurements do not estimate the
 cost at a fixed target error over an entire family of structures.
+
+## Random dielectric and three Yee adjoint implementations
+
+[Field and gradient errors, setup and per-iteration samples](validation/adjoint-yee-rtx5080.json).
+This is the shared **Yee** control for A, B and C. All three optimize the same
+16×16×8 real logits with εᵣ = 1 + 2 sigmoid(x), embedded in air on z
+planes 24 through 31 of a 16×16×56 mesh. The resolution is 60 nm and
+cΔt/h = 0.42. Both transverse directions are periodic. The simulation
+runs 164 steps (13.786 fs) with a soft broadband Ex sheet on node 14.
+All Ex and Ey pixels on node 42 enter the complex DFT at every step,
+at 480, 562.759 and 680 nm. The loss is the mean squared complex
+distance to 0.10 + 0.07i.
+
+A uses the native indexed spectral observation and block transpose,
+without the interpolation and four extra components of a public plane.
+Its conjugated result is scaled from seconds to fs. B and C use
+identity filters and the same input on each edge component. The table
+reports relative L2 differences, using A or B as the denominator as
+indicated. Gradients are with respect to all 2048
+logits. For all three engines and boundary cases the FP64 directional
+derivative agreed with central differences (step 1e−4) to within
+2e−9 relative error.
+
+| Type | Ends in z | Field C/A | Gradient C/A | Field C/B | Gradient C/B |
+| --- | --- | ---: | ---: | ---: | ---: |
+| FP32 | PEC | 2.47e-06 | 8.3e-07 | 0 | 0 |
+| FP32 | CPML × 4 | 2.65e-06 | 5.1e-07 | 0 | 0 |
+| FP32 | CPML × 10 | 2.47e-06 | 8.04e-07 | 0 | 0 |
+| FP64 | PEC | 4.5e-15 | 1.41e-15 | 0 | 0 |
+| FP64 | CPML × 4 | 4.22e-07 | 5.62e-07 | 0 | 0 |
+| FP64 | CPML × 10 | 2.45e-10 | 2.34e-10 | 0 | 0 |
+
+PEC is the matched comparison. In the CPML diagnostics all engines
+receive the same project grading. B and C close the outer ends with PEC,
+whereas A uses its native endpoint treatment. The remaining difference
+at four layers falls sharply at ten layers in FP64. In FP32 the small
+boundary effect is below the difference in DFT and field arithmetic.
+
+For PEC the following are medians in ms over seven measured iterations
+after two warm-ups.
+Each sample resets the logits and Adam state. These are small eager
+solves, sensitive to CPU overhead. A requests five checkpoints and includes
+its native admission checks. B and C replay 16-step chunks through
+their low-level edge APIs. Forward includes layout conversion, backward
+includes the loss, and wall time includes Adam. Peak MiB counts PyTorch
+allocations above the shared input and schedule. The preceding cuBLAS
+warm-up allocated 16.25 MiB on the forward and autograd threads.
+That persistent workspace, used by A for the block DFT, is listed
+separately. The JSON also gives ns per cell-step and GCell/s.
+
+| Type | Engine | Material | Forward | Backward | Adam | Wall | Peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FP32 | A | 0.16 | 35.38 | 69.76 | 0.30 | 108.71 | 2.98 |
+| FP32 | B | 0.17 | 28.68 | 85.73 | 0.35 | 114.94 | 11.83 |
+| FP32 | C | 0.20 | 35.78 | 78.05 | 0.31 | 112.83 | 8.58 |
+| FP64 | A | 0.25 | 37.10 | 74.95 | 0.47 | 112.73 | 5.93 |
+| FP64 | B | 0.20 | 29.19 | 84.75 | 0.29 | 112.95 | 23.65 |
+| FP64 | C | 0.15 | 32.01 | 85.37 | 0.30 | 116.98 | 17.15 |
 
 ## Inverse-design iteration
 
