@@ -19,6 +19,30 @@ import reference_solver as reference
 gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA and CuPy required")
 
 
+@pytest.fixture(autouse=True)
+def restore_paper_globals(monkeypatch):
+    # The frozen reproduction code installs a geometry and pulse process-wide.
+    import common as cm
+    import sin
+    import yee3d_torch as yt
+
+    for key in (
+        "PERIOD_NM",
+        "LAYER_NM",
+        "T_PHYS_S",
+        "LAMBDAS_NM",
+        "Z_LO_NM",
+        "Z_HI_NM",
+        "SRC_Z_NM",
+        "MON_Z_NM",
+        "grid_spec",
+    ):
+        monkeypatch.setattr(cm, key, getattr(cm, key))
+    monkeypatch.setattr(yt, "source_waveform", yt.source_waveform)
+    monkeypatch.setattr(sin, "H_NM", sin.H_NM)
+    monkeypatch.setattr(sin, "CLAD_NM", sin.CLAD_NM)
+
+
 def relative(x, y):
     return ((x.detach() - y.detach()).norm() / y.detach().norm().clamp_min(1e-30)).item()
 
@@ -41,12 +65,16 @@ def test_without_pretrained_weights():
 @gpu
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
 def test_profiled_solver(dtype):
+    from torchfdtd.hodge.profiles import ProfiledCUDA
+
+    assert issubclass(sv.Solver, ProfiledCUDA), "Run cross-engine tests with SPLG_ENGINE=torchfdtd"
     sv.install(360, 16, 600, [550, 600, 700])
     fit = json.loads((CODE / "general/k0n0_60_0.42.json").read_text())
     gen = torch.Generator(device="cuda").manual_seed(44)
     eps = 1 + torch.rand(1, 126, 30, 30, device="cuda", dtype=dtype, generator=gen) * 3
     old = reference.classical(eps, 43)
     new = classical(eps)
+    print(dtype, "Classical octants", relative(new, old))
     assert relative(new, old) < (1e-6 if dtype == torch.float32 else 2e-13)
 
     def run(module):
@@ -99,3 +127,52 @@ def test_sin_checkpoint(dtype):
     errors = relative(c, b), relative(dc, db)
     print(dtype, "SiN field and density VJP", errors)
     assert max(errors) < (2e-5 if dtype == torch.float32 else 2e-12)
+
+
+def test_refit_envelope_and_held_out_dispersion():
+    import numpy as np
+    from torchfdtd.hodge import Fit, phase_velocity
+    from refit import refit
+
+    with pytest.raises(ValueError):
+        refit(50, 450, 0.7, (1, 2), 4)
+    saved = json.loads((CODE.parent / "docs/validation/refit-50nm.json").read_text())
+    fit = Fit(**saved["calibration"])
+    assert fit.cfl(1.001) == pytest.approx(saved["cfl_ratio"])
+    fit.validate(0.05, 0.40, (0.51,), 2.5)
+    with pytest.raises(ValueError, match="wavelength"):
+        fit.validate(0.05, 0.40, (0.45,), 2.5)
+    dirs = np.random.default_rng(50).normal(size=(2048, 3))
+    dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+    v = phase_velocity(dirs * (2 * np.pi / 4), fit, 2.5)
+    assert abs(v - 1).max() < 0.003
+
+
+def test_general_checkpoint_contract(tmp_path):
+    # Deserialization only. No learned performance is measured with synthetic weights.
+    from splg.general import Closure as Network
+
+    fit = json.loads((CODE / "general/k0n0_60_0.42.json").read_text())
+    state = Network().state_dict()
+    data = dict(net=state, stencils=fit, args=dict(no_vanish=True))
+    path = tmp_path / "last.pt"
+    torch.save(data, path)
+    net = Closure.from_pretrained("general", path)
+    assert not net.net.vanish and not net.training
+    assert all(not v.requires_grad for v in net.parameters())
+    for k, v in net.net.state_dict().items():
+        torch.testing.assert_close(v, state[k])
+    data["stencils"]["dt"] = 0.51
+    torch.save(data, path)
+    with pytest.raises(ValueError, match="calibration"):
+        Closure.from_pretrained("general", path)
+
+
+def test_paper_schedule_rejects_relabelled_or_unfitted_stencils():
+    from engine import schedule
+    import numpy as np
+
+    row = json.loads((CODE / "k0n0_coarse_sin.json").read_text())["60"]
+    for dx, candidate in ((20, row), (60, dict(row, dt=0.4)), (60, dict(row, k0=row["n0"]))):
+        with pytest.raises(ValueError, match="calibration"):
+            schedule(dx, candidate, "cpu", torch.double, np.zeros_like)
