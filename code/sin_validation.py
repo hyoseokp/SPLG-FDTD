@@ -25,7 +25,7 @@ import torch        # noqa: E402
 
 import train_sin as ts  # noqa: E402
 import common as cm     # noqa: E402
-import cuda_yee as cu   # noqa: E402
+from engine import cu   # noqa: E402
 import sin              # noqa: E402
 import yee3d_torch as yt  # noqa: E402
 
@@ -104,6 +104,8 @@ def part_exact():
 
 def part_production():
     co = ts.Coarse(dev)
+    # The historical power iteration is an independent numerical diagnostic.
+    probe = yt.Simulation(yt.Grid(60, co.fit["dt"]), dev)
     ar = json.load(open(Path(CL).with_name("args.json")))
     net = ts.ClosureSiN(ar["width"], ar["depth"]).to(dev).eval()
     net.load_state_dict(torch.load(CL, map_location=dev))
@@ -114,9 +116,9 @@ def part_production():
         for i in range(len(rho)):
             r = rho[i:i + 1].float()
             T, W = co.classical(r)
-            certs["classical"].append(float(co.sim.lambda_max(T, yt.k_diagonals(T), None, k0, n0)) * co.fit["dt"] ** 2 / 4)
+            certs["classical"].append(float(probe.lambda_max(T, yt.k_diagonals(T), None, k0, n0)) * co.fit["dt"] ** 2 / 4)
             Tn, Wn = ts.apply_closure(net, r, T, W, co.eps_inf)
-            certs["learned"].append(float(co.sim.lambda_max(Tn, yt.k_diagonals(Tn), None, k0, n0)) * co.fit["dt"] ** 2 / 4)
+            certs["learned"].append(float(probe.lambda_max(Tn, yt.k_diagonals(Tn), None, k0, n0)) * co.fit["dt"] ** 2 / 4)
     print("certificates", {k: (round(min(v), 3), round(max(v), 3)) for k, v in certs.items()}, flush=True)
     r = rho[:2].float()
     with torch.no_grad():

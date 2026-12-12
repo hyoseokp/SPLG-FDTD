@@ -70,7 +70,7 @@ import torch.nn.functional as F  # noqa: E402
 mat = importlib.import_module("tio2" if a.material == "tio2" else "sin")
 mat.install(a.H, a.T_fs)
 import common as cm  # noqa: E402
-import cuda_yee as cu  # noqa: E402
+from engine import cu  # noqa: E402
 import d4_yee as d4  # noqa: E402
 import dist_yee as dy  # noqa: E402
 import lens_eval as le  # noqa: E402
@@ -196,8 +196,8 @@ if __name__ == "__main__":
             f1 = le.fom_from_orders(cc, torch.ones(len(li), device=dev), li, a.diam_um, a.focal_um, L_um)
             (torch.logsumexp(-f1 / 0.02, 0) * 0.02).backward()
             rel = float((gq - theta.grad).abs().max() / theta.grad.abs().max())
-            print(f"check: quarter foms {[round(float(v), 5) for v in foms]}\n       full    foms "
-                  f"{[round(float(v), 5) for v in f1]}\n       gradient rel. max diff {rel:.2e}", flush=True)
+            print(f"check: quarter foms {[round(float(v), 5) for v in foms.detach()]}\n       full    foms "
+                  f"{[round(float(v), 5) for v in f1.detach()]}\n       gradient rel. max diff {rel:.2e}", flush=True)
             theta.grad = gq
         opt.step()
         hist.append(dict(it=it, beta=beta, fom=float(fom.detach()), per_lambda=[round(float(v), 4) for v in foms.detach()],

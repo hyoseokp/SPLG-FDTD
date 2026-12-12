@@ -1,0 +1,86 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5080",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "wavelengths_um": [
+    0.52,
+    0.58,
+    0.65
+  ],
+  "results": [
+    {
+      "dtype": "torch.float32",
+      "coarse_60nm": {
+        "compare_reflection_plane": 0.0,
+        "compare_transmission_plane": 0.0,
+        "fresnel_r_max_abs": 0.04927604254803734,
+        "fresnel_t_max_abs": 0.024520819559557507,
+        "fresnel_balance_max_abs": 0.030743085469283393,
+        "tmm_r_max_abs": 0.16389830548846046,
+        "tmm_t_relative_l2": 0.09619646066256,
+        "rcwa_t_relative_l2": 0.05284986945516345,
+        "rcwa_relative_per_wavelength": [
+          0.06598405432004803,
+          0.05914064854915097,
+          0.034019412113108966
+        ]
+      },
+      "refined_30nm": {
+        "compare_reflection_plane": 0.0,
+        "compare_transmission_plane": 0.0,
+        "fresnel_r_max_abs": 0.011376746537896734,
+        "fresnel_t_max_abs": 0.01770292999421183,
+        "fresnel_balance_max_abs": 0.011564194065281308,
+        "tmm_r_max_abs": 0.04105983402941249,
+        "tmm_t_relative_l2": 0.029999542663170262,
+        "rcwa_t_relative_l2": 0.017062316469157172,
+        "rcwa_relative_per_wavelength": [
+          0.016056326474769927,
+          0.019816697673065726,
+          0.015292075608419027
+        ]
+      },
+      "sin_60nm": {
+        "compare_sin_plane": 0.0,
+        "sin_tmm_relative_l2": 0.06999060988215924
+      }
+    },
+    {
+      "dtype": "torch.float64",
+      "coarse_60nm": {
+        "compare_reflection_plane": 0.0,
+        "compare_transmission_plane": 0.0,
+        "fresnel_r_max_abs": 0.04927620505132092,
+        "fresnel_t_max_abs": 0.024521343330304816,
+        "fresnel_balance_max_abs": 0.030741637429122504,
+        "tmm_r_max_abs": 0.16389826402273105,
+        "tmm_t_relative_l2": 0.09619625049639792,
+        "rcwa_t_relative_l2": 0.05284989941778351,
+        "rcwa_relative_per_wavelength": [
+          0.06598406362216262,
+          0.05914069781687247,
+          0.03401944745180176
+        ]
+      },
+      "refined_30nm": {
+        "compare_reflection_plane": 0.0,
+        "compare_transmission_plane": 0.0,
+        "fresnel_r_max_abs": 0.011376111663434193,
+        "fresnel_t_max_abs": 0.017702748917008532,
+        "fresnel_balance_max_abs": 0.011563262381562245,
+        "tmm_r_max_abs": 0.04106077277762816,
+        "tmm_t_relative_l2": 0.02999967532930757,
+        "rcwa_t_relative_l2": 0.017062212831049826,
+        "rcwa_relative_per_wavelength": [
+          0.016056231638146217,
+          0.019816517208288347,
+          0.015292042336597027
+        ]
+      },
+      "sin_60nm": {
+        "compare_sin_plane": 0.0,
+        "sin_tmm_relative_l2": 0.06999135725294611
+      }
+    }
+  ]
+}

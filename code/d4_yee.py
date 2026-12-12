@@ -20,7 +20,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-import cuda_yee as cu
+import cuda_yee as reference
 
 GH = 2
 E_LIKE = ("g", "E", "JS", "t", "Ebar", "gbar")
@@ -39,11 +39,17 @@ def _kinds(spec, axis, parity=True):
 
 def mirror_fill(cy, Nq, arrays, spec, parity=True):
     """Ghost cells of three local arrays (B, planes, NY, NX) from their mirror images (x, then y)."""
-    B, P, N, NY = arrays[0].shape[0], cy.g.nz + 1, cy.nx, cy.ny
     for axis in (0, 1):
-        k = _kinds(spec, axis, parity)
-        no = NY if axis == 0 else N
-        cy._launch_ext("mfill", (no, 2 * GH + 3, B * P * 3), B, P, N, NY, GH, Nq, axis, *k, *arrays)
+        _mirror_axis(cy, Nq, arrays, axis, _kinds(spec, axis, parity))
+
+
+def _mirror_axis(cy, Nq, arrays, axis, kinds):
+    if not isinstance(cy, reference.CudaYee):
+        cy.mirror_halo(arrays, axis, kinds, GH)
+        return
+    B, P = next(a for a in arrays if a is not None).shape[0], cy.g.nz + 1
+    no = cy.ny if axis == 0 else cy.nx
+    cy._launch_ext("mfill", (no, 2 * GH + 3, B * P * 3), B, P, cy.nx, cy.ny, GH, Nq, axis, *kinds, *arrays)
 
 
 class MirrorComm:
@@ -112,6 +118,14 @@ def mult_map(Nq, spec_c, dev, dtype):
     return my[:, None] * mx[None, :]
 
 
+def _adjoint(cy):
+    """Select the transpose paired with this stepper, including paper-only runs."""
+    if isinstance(cy,reference.CudaYee):
+        return reference
+    from torchfdtd.hodge.cuda import adjoint as backend
+    return backend
+
+
 class _RunQuarter(torch.autograd.Function):
     @staticmethod
     def forward(ctx, cy, Nq, pol, interval, trace, segments, Sx, Sy, Sz, OD, Wx, Wy, Wz):
@@ -121,6 +135,7 @@ class _RunQuarter(torch.autograd.Function):
         fill_inputs(cy, Nq, S, W, OD)
         need = any(ctx.needs_input_grad[6:])
         comm = MirrorComm(cy, Nq)
+        cu = _adjoint(cy)
         run = cu.graph_run(cy, S, None, OD, W, pol, interval, trace, need, segments, drive=lambda g: comm.drive([g]))
         if run is None:
             run = cu.RevRun(cy, S, None, OD, W, pol, interval, trace, need, segments)
@@ -137,7 +152,7 @@ class _RunQuarter(torch.autograd.Function):
         for c in range(2):                                                 # Ex, Ey of the exit plane
             m = mult_map(Nq, _E[c], dev, dt)
             Gf[:, :, :, c, GH:GH + Nq + 1, GH:GH + Nq + 1] = torch.where(m > 0, G[:, :, :, c] / m.clamp_min(1), 0)
-        if isinstance(run, cu.GraphRun):
+        if isinstance(run, _adjoint(cy).GraphRun):
             run.backward(Gf)
         else:
             MirrorComm(cy, Nq).drive([run.backward(Gf)])
@@ -164,7 +179,7 @@ def run_quarter(cy, Nq, Sx, Sy, Sz, OD, W, pol="x", reverse="auto", trace="auto"
     assert pol == "x", "the parities assume x polarization"
     pad = lambda t: None if t is None else F.pad(t, (GH, GH, GH, GH))
     cy.active = None if active is None else (max(int(active[0]), 0), min(int(active[1]), cy.g.nz))
-    interval = cu.interior_interval(cy) if reverse == "auto" else tuple(reverse)
+    interval = _adjoint(cy).interior_interval(cy) if reverse == "auto" else tuple(reverse)
     Wx, Wy, Wz = (None, None, None) if W is None else W
     acc = _RunQuarter.apply(cy, Nq, pol, interval, trace, segments, pad(Sx), pad(Sy), pad(Sz), pad(OD),
                             pad(Wx), pad(Wy), pad(Wz))
@@ -309,9 +324,7 @@ class D4Strips:
 
     def _x(self, i, arrays, spec, parity=True):
         cy = self.cys[i]
-        B, P = next(a for a in arrays if a is not None).shape[0], cy.g.nz + 1
-        cy._launch_ext("mfill", (cy.ny, 2 * GH + 3, B * P * 3), B, P, cy.nx, cy.ny, GH, self.Nq, 0,
-                       *_kinds(spec, 0, parity), *arrays)
+        _mirror_axis(cy, self.Nq, arrays, 0, _kinds(spec, 0, parity))
 
     def fill(self, per_strip, spec, parity=True):
         """Ghost cells of three arrays per local strip: x mirrors, neighbour rows, y mirrors at the quarter edges."""
@@ -374,7 +387,7 @@ class _RunQuarterStrips(torch.autograd.Function):
             OD.append(pad(od))
         d4s.fill_static(S, W, OD)
         need = any(ctx.needs_input_grad[5:])
-        runs = [cu.RevRun(cy, S[i], None, OD[i], W[i], pol, interval, trace, need, segments) for i, cy in enumerate(d4s.cys)]
+        runs = [_adjoint(cy).RevRun(cy, S[i], None, OD[i], W[i], pol, interval, trace, need, segments) for i, cy in enumerate(d4s.cys)]
         d4s.drive([r.forward() for r in runs])
         ctx.d4s, ctx.runs = d4s, runs
         Nq = d4s.Nq
@@ -411,7 +424,7 @@ def run_quarter_strips(d4s, inputs, pol="x", reverse="auto", trace="auto", activ
     cys = d4s.cys
     for cy in cys:
         cy.active = None if active is None else (max(int(active[0]), 0), min(int(active[1]), cy.g.nz))
-    interval = cu.interior_interval(cys[0]) if reverse == "auto" else tuple(reverse)
+    interval = _adjoint(cys[0]).interior_interval(cys[0]) if reverse == "auto" else tuple(reverse)
     flat = []
     for Sx, Sy, Sz, OD, W in inputs:
         flat += [Sx, Sy, Sz, OD, *(W if W is not None else (None, None, None))]

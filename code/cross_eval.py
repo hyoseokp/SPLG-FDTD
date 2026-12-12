@@ -20,7 +20,7 @@ import torch         # noqa: E402
 import tio2          # noqa: E402
 tio2.install(a["H"], a["T_fs"])
 import common as cm  # noqa: E402
-import cuda_yee as cu  # noqa: E402
+from engine import cu  # noqa: E402
 import lens_eval as le  # noqa: E402
 import train_tio2 as tt  # noqa: E402
 

@@ -41,11 +41,10 @@ ap.add_argument("--eval-only", default=None)
 a = ap.parse_args() if __name__ == "__main__" else ap.parse_args([".", "."])
 tio2.install(a.H, a.T_fs)
 import common as cm  # noqa: E402
-import cuda_yee as cu  # noqa: E402
+from engine import cu, oct_diagonals, paper_data  # noqa: E402
 import metrics as mt  # noqa: E402
 import prep_cuda  # noqa: E402
 import train_closure as tc  # noqa: E402
-import yee3d_torch as yt  # noqa: E402
 
 DX, KEEP = 60, tc.KEEP
 SLAB0 = -tio2.Z_LO_NM // DX                       # node plane of z = 0 (18)
@@ -104,7 +103,7 @@ def apply_closure(net, rho, T, W, eps_inf_t):
     dT, dW = net(rho, T)
     Tn = prep_cuda.corrected(T[:, OUT0:OUT0 + NOUT], dT)                            # = train3d.corrected, fused
     Tn = torch.cat([T[:, :OUT0], Tn, T[:, OUT0 + NOUT:]], 1)
-    kd = yt.oct_diagonals(Tn)
+    kd = oct_diagonals(Tn)
     Wn = []
     for c, (w, k) in enumerate(zip(W, kd)):
         hi = OUT0 + NOUT if c < 2 else OUT0 + NOUT - 1
@@ -128,9 +127,9 @@ def solver_inputs(co, net, rho):
 class Coarse:
     def __init__(self, device):
         self.dev = device
-        self.grid = yt.Grid(DX, tc.COURANT)
-        self.sim = yt.Simulation(self.grid, device)
         fit = json.load(open(Path(__file__).with_name("k0n0_coarse_tio2.json")))["60"]   # air, silica, TiO2 + M
+        self.sim = paper_data(DX, dict(fit, dt=tc.COURANT), device)
+        self.grid = self.sim.g
         self.cy = cu.CudaYee(self.sim, fit["k0"], fit["n0"])
         self.eps_inf, coef, self.pole_err = tio2.fit_poles(DX, tc.COURANT)
         self.cy.set_poles(coef, fit["m"])

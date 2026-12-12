@@ -5,7 +5,8 @@ lateral absorber against finite differences (fp64); (3) the 48 frames leave the 
 import json, time
 import numpy as np, torch
 import solver as sv, closure as cl, structures as ss
-import common as cm, cuda_yee as cu, prep_cuda
+import common as cm, prep_cuda
+from engine import cu
 dev = "cuda"
 sv.install(H_nm=360, T_fs=12.0, period_nm=600, lam=np.array([500., 700, 1000]))
 g = torch.Generator().manual_seed(0)

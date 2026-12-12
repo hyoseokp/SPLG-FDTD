@@ -12,7 +12,7 @@ import tio2  # noqa: E402
 tio2.install(1200, 60.0)
 import torch  # noqa: E402
 
-import cuda_yee as cu  # noqa: E402
+from engine import cu  # noqa: E402
 import dist_yee as dy  # noqa: E402
 import yee3d_torch as yt  # noqa: E402
 

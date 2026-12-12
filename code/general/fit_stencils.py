@@ -16,8 +16,8 @@ NS = (1.0, 1.2, 1.444, 1.75, 2.0, 2.5, 3.0, 3.5)
 G = np.stack([a.ravel() for a in np.meshgrid(*[np.linspace(0, np.pi, 9)] * 3, indexing="ij")], 1)
 
 
-def err(c, dt, n, fine=False):
-    k = ball(2 * np.pi / max(MIN_PPW, 410 / 60 / n), *((24, 12, 12) if fine else (8, 7, 7)))
+def err(c, dt, n, fine=False, *, vacuum_cells=410/60, medium_cells=MIN_PPW):
+    k = ball(2 * np.pi / max(medium_cells, vacuum_cells / n), *((24, 12, 12) if fine else (8, 7, 7)))
     return (omegas(k, c[:6], c[6:12], dt / n)[0] / np.linalg.norm(k, axis=1)[:, None] - 1).ravel()
 
 
@@ -41,8 +41,8 @@ def jac(f, c, h=1e-6):
     return f0, np.stack([(f(c + h * e) - f0) / h for e in np.eye(len(c))], 1)
 
 
-def fit(dt, c):
-    res = lambda c: np.concatenate([err(c, dt, n) for n in NS])
+def fit(dt, c, *, residual=None):
+    res = residual or (lambda c: np.concatenate([err(c, dt, n) for n in NS]))
     tr, best = 0.02, np.inf if con(c, dt).max() > 1e-6 else np.abs(res(c)).max()
     for _ in range(60):
         (r, J), (g, Gc) = jac(res, c), jac(lambda v: con(v, dt), c)

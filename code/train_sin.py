@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import time
@@ -33,9 +34,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-import torch.nn as nn
-import torch.nn.functional as F
-from torch.utils.checkpoint import checkpoint
 
 import sin
 
@@ -63,11 +61,9 @@ if __name__ == "__main__" and "LOCAL_RANK" in os.environ:                       
     cupy.cuda.Device(torch.cuda.current_device()).use()                          # the solver kernels run on it too
 sin.install(a.H, a.T_fs, a.clad)
 import common as cm  # noqa: E402
-import cuda_yee as cu  # noqa: E402
+from engine import ENGINE, cu, oct_diagonals, paper_data  # noqa: E402
 import metrics as mt  # noqa: E402
-import prep_cuda  # noqa: E402
 import train_closure as tc  # noqa: E402
-import yee3d_torch as yt  # noqa: E402
 
 DX, KEEP = 60, tc.KEEP
 SLAB0 = -sin.Z_LO_NM // DX                        # node plane of z = 0 (18)
@@ -90,78 +86,19 @@ def load(dirs, truth="richardson"):
     return rho, torch.tensor(t), torch.tensor(o20), torch.tensor(o10), seed, meta
 
 
-def _body_layer(conv, h):
-    p = F.pad(h, (1, 1, 1, 1, 0, 0), mode="circular")
-    p = F.pad(p, (0, 0, 0, 0, 1, 1), mode="replicate")
-    return F.gelu(conv(p)) + h
+from splg.sin_model import ClosureSiN as _SiN, apply_closure as _apply, _body_layer as _body_layer
 
 
-class ClosureSiN(nn.Module):
+class ClosureSiN(_SiN):
     def __init__(self, width=64, depth=4):
-        super().__init__()
-        self.inp = nn.Conv3d(64 + 48, width, 1)
-        self.body = nn.ModuleList([nn.Conv3d(width, width, 3) for _ in range(depth)])
-        self.head = nn.Conv3d(width, 48 + 3, 1)
-        nn.init.zeros_(self.head.weight)
-        nn.init.zeros_(self.head.bias)
-
-    def forward(self, rho, T):
-        return self.core(rho, T[:, NET0:NET0 + NNET])
-
-    def tiled(self, rho, T, rows, halo=8):
-        """forward evaluated in strips of rows node rows (y) with a halo of node rows taken periodically, each strip
-        recomputed in the backward pass (checkpoint), so that the activations of one strip at a time are held. The
-        halo covers the reach of the network (5 node rows), so the result equals forward."""
-        NY, Tn = T.shape[-2], T[:, NET0:NET0 + NNET]
-        grad = torch.is_grad_enabled() and (rho.requires_grad or Tn.requires_grad)
-        three = torch.arange(3, device=rho.device)
-        dT, dW = [], []
-        for j0 in range(0, NY, rows):
-            j1 = min(j0 + rows, NY)
-            idx = torch.arange(j0 - halo, j1 + halo, device=rho.device) % NY
-            r, t = rho.index_select(2, (3 * idx[:, None] + three).reshape(-1)), Tn.index_select(-2, idx)
-            a_, b_ = checkpoint(self.core, r, t, use_reentrant=False) if grad else self.core(r, t)
-            dT.append(a_[..., halo:halo + j1 - j0, :])
-            dW.append(b_[..., halo:halo + j1 - j0, :])
-        return torch.cat(dT, -2), torch.cat(dW, -2)
-
-    def core(self, rho, Tn):
-        """Corrections from the voxels rho and the classical tensors Tn of the planes NET0 .. NET0 + NNET - 1."""
-        B, NY, N = rho.shape[0], Tn.shape[-2], Tn.shape[-1]
-        # first layer on [4x4x4 voxel window of every node, 48 classical entries]: the window part is a stride-3
-        # 4x4x4 convolution of the padded voxel volume (same weights, no window or concatenated tensor formed)
-        w = self.inp.weight
-        h = F.conv3d(sin.node_window_volume(rho, NET0, NNET), w[:, :64].reshape(-1, 1, 4, 4, 4), stride=3)
-        h = F.gelu(h + F.conv3d(Tn.permute(0, 2, 3, 1, 4, 5).reshape(B, 48, NNET, NY, N), w[:, 64:],
-                                self.inp.bias))
-        ckpt = torch.is_grad_enabled() and h.requires_grad and h.numel() > 2 ** 26   # large domains: recompute
-        for conv in self.body:
-            if ckpt:
-                h = checkpoint(_body_layer, conv, h, use_reentrant=False)
-            else:
-                h = _body_layer(conv, h)
-        d = self.head(h)[:, :, OUT0 - NET0:OUT0 - NET0 + NOUT]                        # (B, 51, NOUT, NY, N)
-        dT = d[:, :48].reshape(B, 8, 6, NOUT, NY, N).permute(0, 3, 1, 2, 4, 5)       # (B, NOUT, 8, 6, NY, N)
-        return dT, d[:, 48:]                                                           # (B, 3, NOUT, NY, N)
+        super().__init__(width, depth, slab0=SLAB0, clad_nm=a.clad)
 
 
-ClosureTiO2 = ClosureSiN                           # name used by the material-generic design scripts
+ClosureTiO2 = ClosureSiN
 
 
 def apply_closure(net, rho, T, W, eps_inf_t):
-    """Corrected octant tensors and pole weights (whole grid)."""
-    dT, dW = net.tiled(rho, T, TILE) if TILE else net(rho, T)
-    Tn = prep_cuda.corrected(T[:, OUT0:OUT0 + NOUT], dT)
-    Tn = torch.cat([T[:, :OUT0], Tn, T[:, OUT0 + NOUT:]], 1)
-    kd = yt.oct_diagonals(Tn)
-    Wn = []
-    for c, (w, k) in enumerate(zip(W, kd)):
-        hi = OUT0 + NOUT if c < 2 else OUT0 + NOUT - 1
-        wc = w[:, OUT0:hi] * torch.exp(dW[:, c, :hi - OUT0])
-        cap = 1.0 / (eps_inf_t * k[:, OUT0:hi])                                        # coupling of bulk SiN
-        wc = wc / torch.clamp(wc / cap, min=1.0)
-        Wn.append(torch.cat([w[:, :OUT0], wc, w[:, hi:]], 1))
-    return Tn, Wn
+    return _apply(net, rho, T, W, eps_inf_t, diagonal=oct_diagonals, tile=TILE)
 
 
 def solver_inputs(co, net, rho):
@@ -235,9 +172,11 @@ class Coarse:
     def __init__(self, device):
         self.dev = device
         fit = json.load(open(Path(__file__).with_name("k0n0_coarse_sin.json")))["60"]   # air, silica, SiN + M
-        self.grid = yt.Grid(DX, fit["dt"])
-        self.sim = yt.Simulation(self.grid, device)
+        self.sim = paper_data(DX, fit, device)
+        self.grid = self.sim.g
         self.cy = cu.CudaYee(self.sim, fit["k0"], fit["n0"])
+        if ENGINE == "torchfdtd":
+            self.cy.graph = os.environ.get("LH_CUDA_GRAPH", "0") == "1"
         self.eps_inf, coef, self.pole_err = sin.fit_poles(DX, fit["dt"])
         self.cy.set_poles(coef, fit["m"])
         self.fit = fit
@@ -246,12 +185,14 @@ class Coarse:
         with torch.no_grad():                                                          # all-silica normalization
             Wz = [torch.zeros(1, self.P, n, n, device=device), torch.zeros(1, self.P, n, n, device=device),
                   torch.zeros(1, self.P - 1, n, n, device=device)]
-            self.e_ref = cu.run(self.cy, vol_iso(self.P, n, device), W=Wz)[0, :, 0].mean((-1, -2))
+            self.e_ref = cu.run(self.cy, vol_iso(self.P, n, device), W=Wz, reverse="auto" if getattr(self.cy, "graph", False) else None)[0, :, 0].mean((-1, -2))
 
     def classical(self, rho):
         return sin.coarse_classical_fast(rho, self.eps_inf, self.P)
 
     def orders(self, T, W, reverse=None):
+        if getattr(self.cy, "graph", False) and reverse is None:
+            raise ValueError("LH_CUDA_GRAPH=1 needs reverse reconstruction. Use 0 for full training gradients.")
         E = cu.run(self.cy, T, W=W, reverse=reverse)
         o = mt.orders_native(E, DX) / self.e_ref[None, :, None, None, None]
         return mt.crop_orders(o, 2 * KEEP + 1)
@@ -337,6 +278,8 @@ def _allreduce(x, world):
 
 if __name__ == "__main__":
     import torch.distributed as dist
+    for folder in a.data.split(","):
+        sin.check_reference(folder, sin.reference_schedule(a.T_fs, KEEP))
     world, rank = int(os.environ.get("WORLD_SIZE", "1")), int(os.environ.get("RANK", "0"))
     dev = f"cuda:{torch.cuda.current_device()}"
     if world > 1:
@@ -361,7 +304,7 @@ if __name__ == "__main__":
         json.dump(dict(vars(a), lambdas=list(cm.LAMBDAS_NM), world=world), open(out / "args.json", "w"), indent=1)
         log = open(out / "train_log.jsonl", "a")
     if a.eval_only:
-        net.load_state_dict(torch.load(a.eval_only, map_location=dev))
+        net.load_state_dict(torch.load(a.eval_only, map_location=dev, weights_only=True))
     else:
         opt = torch.optim.Adam(params, lr=a.lr)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.iters, eta_min=a.lr * 0.05)
@@ -413,8 +356,10 @@ if __name__ == "__main__":
         dist.destroy_process_group()
     if not main or a.no_eval:
         raise SystemExit(0)
+    checkpoint = Path(a.eval_only) if a.eval_only else out / "closure.pt"
     if not a.eval_only:
-        net.load_state_dict(torch.load(out / "closure.pt", map_location=dev))
+        net.load_state_dict(torch.load(checkpoint, map_location=dev, weights_only=True))
+    model_sha256 = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
     res = evaluate(co, net, rho[va], truth[va], mask, 2, dev)
     m = torch.as_tensor(mask)
     res["yee20"] = mt.rel_error(o20[va], truth[va], m).numpy()
@@ -426,8 +371,9 @@ if __name__ == "__main__":
                        for gk, gv in groups.items()})
             for k, v in res.items()}
     eqv = equivariance(co, net, rho[va[:8]], mask, dev)
-    json.dump(dict(lambdas=list(cm.LAMBDAS_NM), n_val=len(va), summary=summ, equivariance=eqv), open(out / "eval.json", "w"),
-              indent=1)
+    report = dict(lambdas=list(cm.LAMBDAS_NM), n_val=len(va), seed=seed[va.numpy()].tolist(),
+                  truth=a.truth, model_sha256=model_sha256, summary=summ, equivariance=eqv)
+    (out / "eval.json").write_text(json.dumps(report, indent=1, allow_nan=False) + "\n", encoding="utf8")
     np.savez(out / "eval_raw.npz", **res, families=np.array(groups["family"]))
     for k, v in summ.items():
         print(f"{k:>16}: mean {v['mean']:.4f}  p90 {v['p90']:.4f}  {v['per_stack']}")

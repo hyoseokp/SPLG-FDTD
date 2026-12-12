@@ -11,3 +11,9 @@ data*/
 *.key
 *_key*.txt
 .env
+
+# Local Python builds
+*.egg-info/
+build/
+dist/
+.pytest_cache/

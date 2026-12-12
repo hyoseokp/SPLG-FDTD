@@ -1,0 +1,1405 @@
+{
+  "model_sha256": "9c4e202db735d006bf1b117258672f008d7590cda6dc693410a06d655f5330ec",
+  "gpu": "NVIDIA GeForce RTX 5080",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "dtype": "float32",
+  "tf32": false,
+  "shape": [
+    30,
+    30,
+    56
+  ],
+  "dx_nm": 60,
+  "courant": 0.42,
+  "steps": 1190,
+  "duration_fs": 100.02920086802183,
+  "pml_profile": "symmetric",
+  "pml_cells": 8,
+  "source_z": 10,
+  "monitor_z": 46,
+  "order_radius": 6,
+  "minimum_ppw": 3.5,
+  "wavelengths_nm": [
+    1700.0000000000002,
+    1573.0902777777778,
+    1463.8126009693055,
+    1368.7311178247735,
+    1285.2482269503546,
+    1211.3636363636363,
+    1145.5120101137802,
+    1086.4508393285373,
+    1033.181299885975,
+    984.8913043478261,
+    940.9138110072691,
+    900.6958250497019,
+    863.7750238322212,
+    829.7619047619049,
+    798.3259911894273,
+    769.1850594227504,
+    742.0966420966422,
+    716.8512658227849,
+    693.2670237184392,
+    671.1851851851853,
+    650.4666188083273,
+    630.9888579387188,
+    612.6436781609195,
+    595.335085413929,
+    578.9776357827477,
+    563.4950248756219,
+    548.8188976377953,
+    534.8878394332941,
+    521.6465169833045,
+    509.0449438202248,
+    497.0378496982995,
+    485.5841371918542,
+    474.64641173389214,
+    464.1905737704919,
+    454.1854636591479,
+    444.60255152109914,
+    435.41566554541083,
+    426.60075329566854,
+    418.13567143516383,
+    410.0
+  ],
+  "groups": {
+    "train": {
+      "count": 20,
+      "mean_error": {
+        "fine_20nm": 0.07760243397206068,
+        "classical_B": 0.2377168109640479,
+        "classical_C": 0.2377168109640479,
+        "L0_B": 0.06195170758292079,
+        "L0_C": 0.06195170758292079,
+        "L0_package": 0.06195170758292079
+      },
+      "max_relative_L2": {
+        "classical_BC": 0.0,
+        "L0_BC": 0.0,
+        "package_vs_B": 0.0,
+        "octants_vs_B": 0.0
+      },
+      "improved_over_classical": 19,
+      "samples": [
+        {
+          "seed": 900000,
+          "family": "field",
+          "n_hi": 2.639848232269287,
+          "incident_waves": 2,
+          "valid_frequencies": 26,
+          "errors": {
+            "fine_20nm": 0.19175581634044647,
+            "classical_B": 0.6825321912765503,
+            "classical_C": 0.6825321912765503,
+            "L0_B": 0.12213639914989471,
+            "L0_C": 0.12213639914989471,
+            "L0_package": 0.12213639914989471
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900001,
+          "family": "lattice",
+          "n_hi": 1.931596161365509,
+          "incident_waves": 2,
+          "valid_frequencies": 40,
+          "errors": {
+            "fine_20nm": 0.019682500511407852,
+            "classical_B": 0.1048823818564415,
+            "classical_C": 0.1048823818564415,
+            "L0_B": 0.02337869442999363,
+            "L0_C": 0.02337869442999363,
+            "L0_package": 0.02337869442999363
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900002,
+          "family": "multilayer",
+          "n_hi": 1.7734488129615784,
+          "incident_waves": 1,
+          "valid_frequencies": 40,
+          "errors": {
+            "fine_20nm": 0.023273004218935966,
+            "classical_B": 0.09355654567480087,
+            "classical_C": 0.09355654567480087,
+            "L0_B": 0.029285693541169167,
+            "L0_C": 0.029285693541169167,
+            "L0_package": 0.029285693541169167
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900003,
+          "family": "field",
+          "n_hi": 2.974369305610657,
+          "incident_waves": 2,
+          "valid_frequencies": 22,
+          "errors": {
+            "fine_20nm": 0.2407163381576538,
+            "classical_B": 0.6787467002868652,
+            "classical_C": 0.6787467002868652,
+            "L0_B": 0.10526059567928314,
+            "L0_C": 0.10526059567928314,
+            "L0_package": 0.10526059567928314
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900004,
+          "family": "field",
+          "n_hi": 2.79557603597641,
+          "incident_waves": 2,
+          "valid_frequencies": 24,
+          "errors": {
+            "fine_20nm": 0.13820010423660278,
+            "classical_B": 0.33522576093673706,
+            "classical_C": 0.33522576093673706,
+            "L0_B": 0.0514950267970562,
+            "L0_C": 0.0514950267970562,
+            "L0_package": 0.0514950267970562
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900005,
+          "family": "field",
+          "n_hi": 2.648775654792786,
+          "incident_waves": 2,
+          "valid_frequencies": 26,
+          "errors": {
+            "fine_20nm": 0.03964085131883621,
+            "classical_B": 0.1371515691280365,
+            "classical_C": 0.1371515691280365,
+            "L0_B": 0.0525500513613224,
+            "L0_C": 0.0525500513613224,
+            "L0_package": 0.0525500513613224
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900006,
+          "family": "field",
+          "n_hi": 2.096073650499966,
+          "incident_waves": 1,
+          "valid_frequencies": 36,
+          "errors": {
+            "fine_20nm": 0.042370591312646866,
+            "classical_B": 0.04470019415020943,
+            "classical_C": 0.04470019415020943,
+            "L0_B": 0.02464589849114418,
+            "L0_C": 0.02464589849114418,
+            "L0_package": 0.02464589849114418
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900007,
+          "family": "multilayer",
+          "n_hi": 2.6985411972999573,
+          "incident_waves": 2,
+          "valid_frequencies": 25,
+          "errors": {
+            "fine_20nm": 0.06114321947097778,
+            "classical_B": 0.16815930604934692,
+            "classical_C": 0.16815930604934692,
+            "L0_B": 0.055370014160871506,
+            "L0_C": 0.055370014160871506,
+            "L0_package": 0.055370014160871506
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900008,
+          "family": "sidewall",
+          "n_hi": 1.91283518075943,
+          "incident_waves": 1,
+          "valid_frequencies": 40,
+          "errors": {
+            "fine_20nm": 0.04492280259728432,
+            "classical_B": 0.26224008202552795,
+            "classical_C": 0.26224008202552795,
+            "L0_B": 0.04551639407873154,
+            "L0_C": 0.04551639407873154,
+            "L0_package": 0.04551639407873154
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900009,
+          "family": "sidewall",
+          "n_hi": 2.9511730313301086,
+          "incident_waves": 2,
+          "valid_frequencies": 22,
+          "errors": {
+            "fine_20nm": 0.03866086155176163,
+            "classical_B": 0.1380695253610611,
+            "classical_C": 0.1380695253610611,
+            "L0_B": 0.04953484237194061,
+            "L0_C": 0.04953484237194061,
+            "L0_package": 0.04953484237194061
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900010,
+          "family": "field",
+          "n_hi": 2.5670660966102323,
+          "incident_waves": 1,
+          "valid_frequencies": 27,
+          "errors": {
+            "fine_20nm": 0.08173906058073044,
+            "classical_B": 0.16405890882015228,
+            "classical_C": 0.16405890882015228,
+            "L0_B": 0.038188058882951736,
+            "L0_C": 0.038188058882951736,
+            "L0_package": 0.038188058882951736
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900011,
+          "family": "sidewall",
+          "n_hi": 2.7427207469940185,
+          "incident_waves": 2,
+          "valid_frequencies": 25,
+          "errors": {
+            "fine_20nm": 0.07128005474805832,
+            "classical_B": 0.3774658143520355,
+            "classical_C": 0.3774658143520355,
+            "L0_B": 0.06717250496149063,
+            "L0_C": 0.06717250496149063,
+            "L0_package": 0.06717250496149063
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900012,
+          "family": "lattice",
+          "n_hi": 2.0215058088302613,
+          "incident_waves": 2,
+          "valid_frequencies": 38,
+          "errors": {
+            "fine_20nm": 0.04668057709932327,
+            "classical_B": 0.23626458644866943,
+            "classical_C": 0.23626458644866943,
+            "L0_B": 0.08113112300634384,
+            "L0_C": 0.08113112300634384,
+            "L0_package": 0.08113112300634384
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900013,
+          "family": "multilayer",
+          "n_hi": 2.7650643954277037,
+          "incident_waves": 2,
+          "valid_frequencies": 24,
+          "errors": {
+            "fine_20nm": 0.02932831458747387,
+            "classical_B": 0.0884898453950882,
+            "classical_C": 0.0884898453950882,
+            "L0_B": 0.031642548739910126,
+            "L0_C": 0.031642548739910126,
+            "L0_package": 0.031642548739910126
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900014,
+          "family": "lattice",
+          "n_hi": 2.996841586589813,
+          "incident_waves": 2,
+          "valid_frequencies": 22,
+          "errors": {
+            "fine_20nm": 0.14422835409641266,
+            "classical_B": 0.4741332530975342,
+            "classical_C": 0.4741332530975342,
+            "L0_B": 0.1026802733540535,
+            "L0_C": 0.1026802733540535,
+            "L0_package": 0.1026802733540535
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900015,
+          "family": "field",
+          "n_hi": 2.6404538354873655,
+          "incident_waves": 1,
+          "valid_frequencies": 26,
+          "errors": {
+            "fine_20nm": 0.06837034970521927,
+            "classical_B": 0.22265835106372833,
+            "classical_C": 0.22265835106372833,
+            "L0_B": 0.04918166995048523,
+            "L0_C": 0.04918166995048523,
+            "L0_package": 0.04918166995048523
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900016,
+          "family": "sidewall",
+          "n_hi": 2.6185866321428333,
+          "incident_waves": 2,
+          "valid_frequencies": 26,
+          "errors": {
+            "fine_20nm": 0.042176783084869385,
+            "classical_B": 0.10255330055952072,
+            "classical_C": 0.10255330055952072,
+            "L0_B": 0.05605493485927582,
+            "L0_C": 0.05605493485927582,
+            "L0_package": 0.05605493485927582
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900017,
+          "family": "multilayer",
+          "n_hi": 2.975075881810311,
+          "incident_waves": 1,
+          "valid_frequencies": 22,
+          "errors": {
+            "fine_20nm": 0.11486930400133133,
+            "classical_B": 0.24581150710582733,
+            "classical_C": 0.24581150710582733,
+            "L0_B": 0.07246418297290802,
+            "L0_C": 0.07246418297290802,
+            "L0_package": 0.07246418297290802
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900018,
+          "family": "field",
+          "n_hi": 2.0551490507125854,
+          "incident_waves": 1,
+          "valid_frequencies": 37,
+          "errors": {
+            "fine_20nm": 0.03174331411719322,
+            "classical_B": 0.06338360905647278,
+            "classical_C": 0.06338360905647278,
+            "L0_B": 0.02752477489411831,
+            "L0_C": 0.02752477489411831,
+            "L0_package": 0.02752477489411831
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 900019,
+          "family": "lattice",
+          "n_hi": 1.8960159540176393,
+          "incident_waves": 2,
+          "valid_frequencies": 40,
+          "errors": {
+            "fine_20nm": 0.08126647770404816,
+            "classical_B": 0.13425278663635254,
+            "classical_C": 0.13425278663635254,
+            "L0_B": 0.1538204699754715,
+            "L0_C": 0.1538204699754715,
+            "L0_package": 0.1538204699754715
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        }
+      ]
+    },
+    "gap": {
+      "count": 20,
+      "mean_error": {
+        "fine_20nm": 0.06275801472365856,
+        "classical_B": 0.25130736622959376,
+        "classical_C": 0.25130736622959376,
+        "L0_B": 0.059513944387435916,
+        "L0_C": 0.059513944387435916,
+        "L0_package": 0.059513944387435916
+      },
+      "max_relative_L2": {
+        "classical_BC": 0.0,
+        "L0_BC": 0.0,
+        "package_vs_B": 0.0,
+        "octants_vs_B": 0.0
+      },
+      "improved_over_classical": 20,
+      "samples": [
+        {
+          "seed": 910000,
+          "family": "sidewall",
+          "n_hi": 2.2531308591365815,
+          "incident_waves": 2,
+          "valid_frequencies": 33,
+          "errors": {
+            "fine_20nm": 0.0374285951256752,
+            "classical_B": 0.1011187806725502,
+            "classical_C": 0.1011187806725502,
+            "L0_B": 0.03096606954932213,
+            "L0_C": 0.03096606954932213,
+            "L0_package": 0.03096606954932213
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910001,
+          "family": "field",
+          "n_hi": 2.400867396593094,
+          "incident_waves": 2,
+          "valid_frequencies": 30,
+          "errors": {
+            "fine_20nm": 0.07987931370735168,
+            "classical_B": 0.5750177502632141,
+            "classical_C": 0.5750177502632141,
+            "L0_B": 0.08860771358013153,
+            "L0_C": 0.08860771358013153,
+            "L0_package": 0.08860771358013153
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910002,
+          "family": "lattice",
+          "n_hi": 2.3936625361442565,
+          "incident_waves": 2,
+          "valid_frequencies": 30,
+          "errors": {
+            "fine_20nm": 0.03522859886288643,
+            "classical_B": 0.163376122713089,
+            "classical_C": 0.163376122713089,
+            "L0_B": 0.036839667707681656,
+            "L0_C": 0.036839667707681656,
+            "L0_package": 0.036839667707681656
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910003,
+          "family": "field",
+          "n_hi": 2.4976155877113344,
+          "incident_waves": 1,
+          "valid_frequencies": 28,
+          "errors": {
+            "fine_20nm": 0.0637568011879921,
+            "classical_B": 0.2481854408979416,
+            "classical_C": 0.2481854408979416,
+            "L0_B": 0.04272224381566048,
+            "L0_C": 0.04272224381566048,
+            "L0_package": 0.04272224381566048
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910004,
+          "family": "sidewall",
+          "n_hi": 2.4817570805549622,
+          "incident_waves": 2,
+          "valid_frequencies": 29,
+          "errors": {
+            "fine_20nm": 0.030193524435162544,
+            "classical_B": 0.0881541520357132,
+            "classical_C": 0.0881541520357132,
+            "L0_B": 0.04469418153166771,
+            "L0_C": 0.04469418153166771,
+            "L0_package": 0.04469418153166771
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910005,
+          "family": "sidewall",
+          "n_hi": 2.243083018064499,
+          "incident_waves": 2,
+          "valid_frequencies": 33,
+          "errors": {
+            "fine_20nm": 0.029990309849381447,
+            "classical_B": 0.06070082262158394,
+            "classical_C": 0.06070082262158394,
+            "L0_B": 0.03050261363387108,
+            "L0_C": 0.03050261363387108,
+            "L0_package": 0.03050261363387108
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910006,
+          "family": "field",
+          "n_hi": 2.4110462725162507,
+          "incident_waves": 1,
+          "valid_frequencies": 30,
+          "errors": {
+            "fine_20nm": 0.039474472403526306,
+            "classical_B": 0.09191601723432541,
+            "classical_C": 0.09191601723432541,
+            "L0_B": 0.04922294616699219,
+            "L0_C": 0.04922294616699219,
+            "L0_package": 0.04922294616699219
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910007,
+          "family": "field",
+          "n_hi": 2.39657301902771,
+          "incident_waves": 2,
+          "valid_frequencies": 30,
+          "errors": {
+            "fine_20nm": 0.043867625296115875,
+            "classical_B": 0.16722021996974945,
+            "classical_C": 0.16722021996974945,
+            "L0_B": 0.05559758469462395,
+            "L0_C": 0.05559758469462395,
+            "L0_package": 0.05559758469462395
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910008,
+          "family": "field",
+          "n_hi": 2.425559902191162,
+          "incident_waves": 2,
+          "valid_frequencies": 29,
+          "errors": {
+            "fine_20nm": 0.06956857442855835,
+            "classical_B": 0.4621967375278473,
+            "classical_C": 0.4621967375278473,
+            "L0_B": 0.05707138031721115,
+            "L0_C": 0.05707138031721115,
+            "L0_package": 0.05707138031721115
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910009,
+          "family": "field",
+          "n_hi": 2.2553795695304872,
+          "incident_waves": 1,
+          "valid_frequencies": 33,
+          "errors": {
+            "fine_20nm": 0.05624017119407654,
+            "classical_B": 0.18357129395008087,
+            "classical_C": 0.18357129395008087,
+            "L0_B": 0.057747188955545425,
+            "L0_C": 0.057747188955545425,
+            "L0_package": 0.057747188955545425
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910010,
+          "family": "field",
+          "n_hi": 2.2329801559448246,
+          "incident_waves": 2,
+          "valid_frequencies": 33,
+          "errors": {
+            "fine_20nm": 0.1907733678817749,
+            "classical_B": 0.521166980266571,
+            "classical_C": 0.521166980266571,
+            "L0_B": 0.11274982243776321,
+            "L0_C": 0.11274982243776321,
+            "L0_package": 0.11274982243776321
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910011,
+          "family": "field",
+          "n_hi": 2.4405009329319,
+          "incident_waves": 2,
+          "valid_frequencies": 29,
+          "errors": {
+            "fine_20nm": 0.028094075620174408,
+            "classical_B": 0.12033266574144363,
+            "classical_C": 0.12033266574144363,
+            "L0_B": 0.023351255804300308,
+            "L0_C": 0.023351255804300308,
+            "L0_package": 0.023351255804300308
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910012,
+          "family": "field",
+          "n_hi": 2.4185721397399904,
+          "incident_waves": 2,
+          "valid_frequencies": 30,
+          "errors": {
+            "fine_20nm": 0.1499699056148529,
+            "classical_B": 0.6163820624351501,
+            "classical_C": 0.6163820624351501,
+            "L0_B": 0.09052226692438126,
+            "L0_C": 0.09052226692438126,
+            "L0_package": 0.09052226692438126
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910013,
+          "family": "lattice",
+          "n_hi": 2.4151189744472505,
+          "incident_waves": 2,
+          "valid_frequencies": 30,
+          "errors": {
+            "fine_20nm": 0.06561984866857529,
+            "classical_B": 0.547421395778656,
+            "classical_C": 0.547421395778656,
+            "L0_B": 0.1896146535873413,
+            "L0_C": 0.1896146535873413,
+            "L0_package": 0.1896146535873413
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910014,
+          "family": "sidewall",
+          "n_hi": 2.3507809162139894,
+          "incident_waves": 2,
+          "valid_frequencies": 31,
+          "errors": {
+            "fine_20nm": 0.05041341483592987,
+            "classical_B": 0.2747701406478882,
+            "classical_C": 0.2747701406478882,
+            "L0_B": 0.05777040496468544,
+            "L0_C": 0.05777040496468544,
+            "L0_package": 0.05777040496468544
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910015,
+          "family": "multilayer",
+          "n_hi": 2.4754157841205595,
+          "incident_waves": 2,
+          "valid_frequencies": 29,
+          "errors": {
+            "fine_20nm": 0.10074601322412491,
+            "classical_B": 0.22236821055412292,
+            "classical_C": 0.22236821055412292,
+            "L0_B": 0.049473851919174194,
+            "L0_C": 0.049473851919174194,
+            "L0_package": 0.049473851919174194
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910016,
+          "family": "field",
+          "n_hi": 2.432890683412552,
+          "incident_waves": 2,
+          "valid_frequencies": 29,
+          "errors": {
+            "fine_20nm": 0.05234389007091522,
+            "classical_B": 0.18672074377536774,
+            "classical_C": 0.18672074377536774,
+            "L0_B": 0.055098146200180054,
+            "L0_C": 0.055098146200180054,
+            "L0_package": 0.055098146200180054
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910017,
+          "family": "lattice",
+          "n_hi": 2.2243811726570133,
+          "incident_waves": 2,
+          "valid_frequencies": 33,
+          "errors": {
+            "fine_20nm": 0.03058294951915741,
+            "classical_B": 0.11811202019453049,
+            "classical_C": 0.11811202019453049,
+            "L0_B": 0.033295877277851105,
+            "L0_C": 0.033295877277851105,
+            "L0_package": 0.033295877277851105
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910018,
+          "family": "sidewall",
+          "n_hi": 2.208695596456528,
+          "incident_waves": 2,
+          "valid_frequencies": 34,
+          "errors": {
+            "fine_20nm": 0.04151264205574989,
+            "classical_B": 0.09456503391265869,
+            "classical_C": 0.09456503391265869,
+            "L0_B": 0.042962945997714996,
+            "L0_C": 0.042962945997714996,
+            "L0_package": 0.042962945997714996
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 910019,
+          "family": "sidewall",
+          "n_hi": 2.400492602586746,
+          "incident_waves": 1,
+          "valid_frequencies": 30,
+          "errors": {
+            "fine_20nm": 0.05947620049118996,
+            "classical_B": 0.18285073339939117,
+            "classical_C": 0.18285073339939117,
+            "L0_B": 0.041468072682619095,
+            "L0_C": 0.041468072682619095,
+            "L0_package": 0.041468072682619095
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        }
+      ]
+    },
+    "si": {
+      "count": 20,
+      "mean_error": {
+        "fine_20nm": 0.13189737517386674,
+        "classical_B": 0.5374175641685724,
+        "classical_C": 0.5374175641685724,
+        "L0_B": 0.13302458077669144,
+        "L0_C": 0.13302458077669144,
+        "L0_package": 0.13302458077669144
+      },
+      "max_relative_L2": {
+        "classical_BC": 0.0,
+        "L0_BC": 0.0,
+        "package_vs_B": 0.0,
+        "octants_vs_B": 0.0
+      },
+      "improved_over_classical": 20,
+      "samples": [
+        {
+          "seed": 920000,
+          "family": "multilayer",
+          "n_hi": 3.48,
+          "incident_waves": 2,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.09356921166181564,
+            "classical_B": 0.37182119488716125,
+            "classical_C": 0.37182119488716125,
+            "L0_B": 0.06679275631904602,
+            "L0_C": 0.06679275631904602,
+            "L0_package": 0.06679275631904602
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920001,
+          "family": "sidewall",
+          "n_hi": 3.48,
+          "incident_waves": 1,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.06702569127082825,
+            "classical_B": 0.46701210737228394,
+            "classical_C": 0.46701210737228394,
+            "L0_B": 0.06506307423114777,
+            "L0_C": 0.06506307423114777,
+            "L0_package": 0.06506307423114777
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920002,
+          "family": "field",
+          "n_hi": 3.48,
+          "incident_waves": 1,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.3431721031665802,
+            "classical_B": 1.3107925653457642,
+            "classical_C": 1.3107925653457642,
+            "L0_B": 0.18704821169376373,
+            "L0_C": 0.18704821169376373,
+            "L0_package": 0.18704821169376373
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920003,
+          "family": "field",
+          "n_hi": 3.48,
+          "incident_waves": 1,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.09775049239397049,
+            "classical_B": 0.2853181064128876,
+            "classical_C": 0.2853181064128876,
+            "L0_B": 0.07330573350191116,
+            "L0_C": 0.07330573350191116,
+            "L0_package": 0.07330573350191116
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920004,
+          "family": "sidewall",
+          "n_hi": 3.48,
+          "incident_waves": 2,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.04760017991065979,
+            "classical_B": 0.13204580545425415,
+            "classical_C": 0.13204580545425415,
+            "L0_B": 0.04495479166507721,
+            "L0_C": 0.04495479166507721,
+            "L0_package": 0.04495479166507721
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920005,
+          "family": "field",
+          "n_hi": 3.48,
+          "incident_waves": 1,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.05181250348687172,
+            "classical_B": 0.09686446934938431,
+            "classical_C": 0.09686446934938431,
+            "L0_B": 0.04117341339588165,
+            "L0_C": 0.04117341339588165,
+            "L0_package": 0.04117341339588165
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920006,
+          "family": "field",
+          "n_hi": 3.48,
+          "incident_waves": 2,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.05549660697579384,
+            "classical_B": 0.26833537220954895,
+            "classical_C": 0.26833537220954895,
+            "L0_B": 0.0695924237370491,
+            "L0_C": 0.0695924237370491,
+            "L0_package": 0.0695924237370491
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920007,
+          "family": "lattice",
+          "n_hi": 3.48,
+          "incident_waves": 1,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.10415123403072357,
+            "classical_B": 0.23180928826332092,
+            "classical_C": 0.23180928826332092,
+            "L0_B": 0.19678181409835815,
+            "L0_C": 0.19678181409835815,
+            "L0_package": 0.19678181409835815
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920008,
+          "family": "field",
+          "n_hi": 3.48,
+          "incident_waves": 1,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.14040148258209229,
+            "classical_B": 0.923889696598053,
+            "classical_C": 0.923889696598053,
+            "L0_B": 0.10460260510444641,
+            "L0_C": 0.10460260510444641,
+            "L0_package": 0.10460260510444641
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920009,
+          "family": "field",
+          "n_hi": 3.48,
+          "incident_waves": 1,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.24549636244773865,
+            "classical_B": 1.0347657203674316,
+            "classical_C": 1.0347657203674316,
+            "L0_B": 0.15385577082633972,
+            "L0_C": 0.15385577082633972,
+            "L0_package": 0.15385577082633972
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920010,
+          "family": "sidewall",
+          "n_hi": 3.48,
+          "incident_waves": 2,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.08194097131490707,
+            "classical_B": 0.16859857738018036,
+            "classical_C": 0.16859857738018036,
+            "L0_B": 0.06932401657104492,
+            "L0_C": 0.06932401657104492,
+            "L0_package": 0.06932401657104492
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920011,
+          "family": "lattice",
+          "n_hi": 3.48,
+          "incident_waves": 1,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.13743376731872559,
+            "classical_B": 0.8164478540420532,
+            "classical_C": 0.8164478540420532,
+            "L0_B": 0.2208128571510315,
+            "L0_C": 0.2208128571510315,
+            "L0_package": 0.2208128571510315
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920012,
+          "family": "field",
+          "n_hi": 3.48,
+          "incident_waves": 2,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.05564082786440849,
+            "classical_B": 0.14332546293735504,
+            "classical_C": 0.14332546293735504,
+            "L0_B": 0.08229060471057892,
+            "L0_C": 0.08229060471057892,
+            "L0_package": 0.08229060471057892
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920013,
+          "family": "sidewall",
+          "n_hi": 3.48,
+          "incident_waves": 2,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.07061861455440521,
+            "classical_B": 0.23087963461875916,
+            "classical_C": 0.23087963461875916,
+            "L0_B": 0.06901200860738754,
+            "L0_C": 0.06901200860738754,
+            "L0_package": 0.06901200860738754
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920014,
+          "family": "sidewall",
+          "n_hi": 3.48,
+          "incident_waves": 1,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.1508573442697525,
+            "classical_B": 0.4809461534023285,
+            "classical_C": 0.4809461534023285,
+            "L0_B": 0.07969356328248978,
+            "L0_C": 0.07969356328248978,
+            "L0_package": 0.07969356328248978
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920015,
+          "family": "multilayer",
+          "n_hi": 3.48,
+          "incident_waves": 2,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.19743387401103973,
+            "classical_B": 0.5482075810432434,
+            "classical_C": 0.5482075810432434,
+            "L0_B": 0.15712065994739532,
+            "L0_C": 0.15712065994739532,
+            "L0_package": 0.15712065994739532
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920016,
+          "family": "field",
+          "n_hi": 3.48,
+          "incident_waves": 2,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.14170166850090027,
+            "classical_B": 0.7098666429519653,
+            "classical_C": 0.7098666429519653,
+            "L0_B": 0.1522209495306015,
+            "L0_C": 0.1522209495306015,
+            "L0_package": 0.1522209495306015
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920017,
+          "family": "lattice",
+          "n_hi": 3.48,
+          "incident_waves": 2,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.1101796105504036,
+            "classical_B": 0.7277496457099915,
+            "classical_C": 0.7277496457099915,
+            "L0_B": 0.28512153029441833,
+            "L0_C": 0.28512153029441833,
+            "L0_package": 0.28512153029441833
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920018,
+          "family": "lattice",
+          "n_hi": 3.48,
+          "incident_waves": 1,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.14009453356266022,
+            "classical_B": 0.580975353717804,
+            "classical_C": 0.580975353717804,
+            "L0_B": 0.33145761489868164,
+            "L0_C": 0.33145761489868164,
+            "L0_package": 0.33145761489868164
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        },
+        {
+          "seed": 920019,
+          "family": "sidewall",
+          "n_hi": 3.48,
+          "incident_waves": 2,
+          "valid_frequencies": 17,
+          "errors": {
+            "fine_20nm": 0.30557042360305786,
+            "classical_B": 1.2187000513076782,
+            "classical_C": 1.2187000513076782,
+            "L0_B": 0.21026721596717834,
+            "L0_C": 0.21026721596717834,
+            "L0_package": 0.21026721596717834
+          },
+          "relative_L2": {
+            "classical_BC": 0.0,
+            "L0_BC": 0.0,
+            "package_vs_B": 0.0,
+            "octants_vs_B": 0.0
+          }
+        }
+      ]
+    }
+  },
+  "overall": {
+    "count": 60,
+    "mean_error": {
+      "fine_20nm": 0.09075260795652866,
+      "classical_B": 0.342147247120738,
+      "classical_C": 0.342147247120738,
+      "L0_B": 0.08483007758234938,
+      "L0_C": 0.08483007758234938,
+      "L0_package": 0.08483007758234938
+    },
+    "max_relative_L2": {
+      "classical_BC": 0.0,
+      "L0_BC": 0.0,
+      "package_vs_B": 0.0,
+      "octants_vs_B": 0.0
+    },
+    "improved_over_classical": 59
+  }
+}

@@ -77,11 +77,10 @@ from torch.utils.checkpoint import checkpoint  # noqa: E402
 mat = importlib.import_module(a.material)
 mat.install(a.H, a.T_fs)
 import common as cm  # noqa: E402
-import cuda_yee as cu  # noqa: E402
+from engine import cu, paper_data  # noqa: E402
 import d4_yee as d4  # noqa: E402
 import dist_yee as dy  # noqa: E402
 import lens_eval as le  # noqa: E402
-import yee3d_torch as yt  # noqa: E402
 
 tt = importlib.import_module("train_tio2" if a.material == "tio2" else "train_sin")
 DT = torch.float64 if a.fp64 else torch.float32
@@ -110,7 +109,8 @@ def coarse_setup():
     eps_inf, coef, _ = mat.fit_poles(tt.DX, dt)
 
     def make_cy(dev, n_lat=None):
-        cy = cu.CudaYee(yt.Simulation(yt.Grid(tt.DX, dt, n_lat), dev, dtype=DT), fit["k0"], fit["n0"])
+        sim = paper_data(tt.DX, dict(fit, dt=dt), dev, DT, n_lat=n_lat)
+        cy = cu.CudaYee(sim, fit["k0"], fit["n0"])
         cy.set_poles(coef, fit["m"])
         return cy
     return make_cy, eps_inf

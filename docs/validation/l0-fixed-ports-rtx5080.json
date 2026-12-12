@@ -1,0 +1,242 @@
+[
+  {
+    "name": "si_coupler",
+    "modes": 2,
+    "dtype": "float32",
+    "classical": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    },
+    "L0": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    }
+  },
+  {
+    "name": "si_coupler",
+    "modes": 2,
+    "dtype": "float64",
+    "classical": {
+      "launch": 6.684063097763841e-16,
+      "exit": 6.992954318210479e-16,
+      "amplitudes": 2.6260722527622704e-16
+    },
+    "L0": {
+      "launch": 6.177822937053714e-16,
+      "exit": 6.357427800447792e-16,
+      "amplitudes": 2.482746524601037e-16
+    }
+  },
+  {
+    "name": "si_bend",
+    "modes": 1,
+    "dtype": "float32",
+    "classical": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    },
+    "L0": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    }
+  },
+  {
+    "name": "si_bend",
+    "modes": 1,
+    "dtype": "float64",
+    "classical": {
+      "launch": 6.672173715603944e-16,
+      "exit": 6.152483603164266e-16,
+      "amplitudes": 3.176086922985145e-16
+    },
+    "L0": {
+      "launch": 7.051895163253309e-16,
+      "exit": 6.894574778188402e-16,
+      "amplitudes": 1.747018637389906e-16
+    }
+  },
+  {
+    "name": "si_free0",
+    "modes": 3,
+    "dtype": "float32",
+    "classical": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    },
+    "L0": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    }
+  },
+  {
+    "name": "si_free0",
+    "modes": 3,
+    "dtype": "float64",
+    "classical": {
+      "launch": 6.103680472633464e-16,
+      "exit": 6.929121774191792e-16,
+      "amplitudes": 3.1076735334048653e-16
+    },
+    "L0": {
+      "launch": 6.166621306229639e-16,
+      "exit": 6.992321627822391e-16,
+      "amplitudes": 3.0613442478420956e-16
+    }
+  },
+  {
+    "name": "si_free1",
+    "modes": 3,
+    "dtype": "float32",
+    "classical": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    },
+    "L0": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    }
+  },
+  {
+    "name": "si_free1",
+    "modes": 3,
+    "dtype": "float64",
+    "classical": {
+      "launch": 6.711524005881459e-16,
+      "exit": 6.30663365808349e-16,
+      "amplitudes": 3.271176548509052e-16
+    },
+    "L0": {
+      "launch": 6.540980282775955e-16,
+      "exit": 6.4892652587047e-16,
+      "amplitudes": 2.293946406550122e-16
+    }
+  },
+  {
+    "name": "tio2_free0",
+    "modes": 3,
+    "dtype": "float32",
+    "classical": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    },
+    "L0": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    }
+  },
+  {
+    "name": "tio2_free0",
+    "modes": 3,
+    "dtype": "float64",
+    "classical": {
+      "launch": 6.531105329908173e-16,
+      "exit": 6.631540165808603e-16,
+      "amplitudes": 2.2922755910195707e-16
+    },
+    "L0": {
+      "launch": 7.016112521675938e-16,
+      "exit": 6.646852467019779e-16,
+      "amplitudes": 2.654173187229663e-16
+    }
+  },
+  {
+    "name": "tio2_free1",
+    "modes": 3,
+    "dtype": "float32",
+    "classical": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    },
+    "L0": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    }
+  },
+  {
+    "name": "tio2_free1",
+    "modes": 3,
+    "dtype": "float64",
+    "classical": {
+      "launch": 6.380512438504898e-16,
+      "exit": 6.832937440696092e-16,
+      "amplitudes": 2.656717010743726e-16
+    },
+    "L0": {
+      "launch": 6.849367835189187e-16,
+      "exit": 6.435027152388761e-16,
+      "amplitudes": 2.488724751390287e-16
+    }
+  },
+  {
+    "name": "sin_free0",
+    "modes": 3,
+    "dtype": "float32",
+    "classical": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    },
+    "L0": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    }
+  },
+  {
+    "name": "sin_free0",
+    "modes": 3,
+    "dtype": "float64",
+    "classical": {
+      "launch": 6.406351679250336e-16,
+      "exit": 6.3394384731545595e-16,
+      "amplitudes": 1.6586185647117765e-16
+    },
+    "L0": {
+      "launch": 6.105249244855699e-16,
+      "exit": 6.257482013010177e-16,
+      "amplitudes": 2.2385785381798585e-16
+    }
+  },
+  {
+    "name": "sin_free1",
+    "modes": 3,
+    "dtype": "float32",
+    "classical": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    },
+    "L0": {
+      "launch": 0.0,
+      "exit": 0.0,
+      "amplitudes": 0.0
+    }
+  },
+  {
+    "name": "sin_free1",
+    "modes": 3,
+    "dtype": "float64",
+    "classical": {
+      "launch": 6.392600039157744e-16,
+      "exit": 6.5233264711628485e-16,
+      "amplitudes": 2.3585655104370975e-16
+    },
+    "L0": {
+      "launch": 6.561032901230959e-16,
+      "exit": 6.282330104412616e-16,
+      "amplitudes": 2.544005673514763e-16
+    }
+  }
+]
