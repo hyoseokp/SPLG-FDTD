@@ -1,8 +1,11 @@
 # SPLG-FDTD: a structure-preserving learned Maxwell grid
 
 [![arXiv](https://img.shields.io/badge/arXiv-2612.15160-b31b1b.svg)](https://arxiv.org/abs/2612.15160)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25126994.svg)](https://doi.org/10.5281/zenodo.25126994)
 
 Code for **"Structure-preserving learned Maxwell solvers for three-dimensional inverse design"** by H. Park and Y. Park. The paper with its Supplementary Information is on arXiv ([2612.15160](https://arxiv.org/abs/2612.15160)).
+
+The code and data of the paper are archived on Zenodo ([doi:10.5281/zenodo.25126994](https://doi.org/10.5281/zenodo.25126994)): this repository at tag [v1.0.0](https://github.com/hyoseokp/SPLG-FDTD/tree/v1.0.0), the reference diffraction orders, the trained networks, the lens layouts and exit fields, and the source data of the figures. To reproduce the paper, use that archive or tag. Later versions run on TorchFDTD by default; `SPLG_ENGINE=reference` selects the solver used for the paper.
 
 ## Experimental TorchFDTD integration
 
@@ -200,7 +203,7 @@ python held_orders.py DATA orders.npz learned=models/L0 peds=peds/corrected_0
 
 `held_orders.py` takes a folder as a PEDS run if its path contains `peds` in lower case.
 
-The reference data and the design runs are not in this repository, except the few records the figures need (`runs_pod/`, `tmp/`).
+The reference data and the design runs are not in this repository, except the few records the figures need (`runs_pod/`, `tmp/`). They are in the [Zenodo archive](https://doi.org/10.5281/zenodo.25126994).
 
 ## Reproducing the figures
 
