@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "splg-fdtd"
+version = "0.1.0.dev0"
+description = "Learned dielectric and SiN metrics for the experimental TorchFDTD Hodge engine"
+requires-python = ">=3.10"
+dependencies = ["torchfdtd", "torch>=2.4", "numpy", "scipy"]
+
+[project.optional-dependencies]
+cuda = ["cupy-cuda12x>=13.6,<14"]
+test = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["splg", "splg.weights"]
+package-dir = {splg = "code/splg", "splg.weights" = "code/_closure_sin"}
+
+[tool.setuptools.package-data]
+"splg.weights" = ["closure.pt", "args.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["cuda: requires CUDA and CuPy"]

@@ -33,9 +33,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-import torch.nn as nn
-import torch.nn.functional as F
-from torch.utils.checkpoint import checkpoint
 
 import sin
 
@@ -65,7 +62,6 @@ sin.install(a.H, a.T_fs, a.clad)
 import common as cm  # noqa: E402
 from engine import ENGINE, cu, schedule  # noqa: E402
 import metrics as mt  # noqa: E402
-import prep_cuda  # noqa: E402
 import train_closure as tc  # noqa: E402
 import yee3d_torch as yt  # noqa: E402
 
@@ -90,78 +86,19 @@ def load(dirs, truth="richardson"):
     return rho, torch.tensor(t), torch.tensor(o20), torch.tensor(o10), seed, meta
 
 
-def _body_layer(conv, h):
-    p = F.pad(h, (1, 1, 1, 1, 0, 0), mode="circular")
-    p = F.pad(p, (0, 0, 0, 0, 1, 1), mode="replicate")
-    return F.gelu(conv(p)) + h
+from splg.sin_model import ClosureSiN as _SiN, apply_closure as _apply, _body_layer as _body_layer
 
 
-class ClosureSiN(nn.Module):
+class ClosureSiN(_SiN):
     def __init__(self, width=64, depth=4):
-        super().__init__()
-        self.inp = nn.Conv3d(64 + 48, width, 1)
-        self.body = nn.ModuleList([nn.Conv3d(width, width, 3) for _ in range(depth)])
-        self.head = nn.Conv3d(width, 48 + 3, 1)
-        nn.init.zeros_(self.head.weight)
-        nn.init.zeros_(self.head.bias)
-
-    def forward(self, rho, T):
-        return self.core(rho, T[:, NET0:NET0 + NNET])
-
-    def tiled(self, rho, T, rows, halo=8):
-        """forward evaluated in strips of rows node rows (y) with a halo of node rows taken periodically, each strip
-        recomputed in the backward pass (checkpoint), so that the activations of one strip at a time are held. The
-        halo covers the reach of the network (5 node rows), so the result equals forward."""
-        NY, Tn = T.shape[-2], T[:, NET0:NET0 + NNET]
-        grad = torch.is_grad_enabled() and (rho.requires_grad or Tn.requires_grad)
-        three = torch.arange(3, device=rho.device)
-        dT, dW = [], []
-        for j0 in range(0, NY, rows):
-            j1 = min(j0 + rows, NY)
-            idx = torch.arange(j0 - halo, j1 + halo, device=rho.device) % NY
-            r, t = rho.index_select(2, (3 * idx[:, None] + three).reshape(-1)), Tn.index_select(-2, idx)
-            a_, b_ = checkpoint(self.core, r, t, use_reentrant=False) if grad else self.core(r, t)
-            dT.append(a_[..., halo:halo + j1 - j0, :])
-            dW.append(b_[..., halo:halo + j1 - j0, :])
-        return torch.cat(dT, -2), torch.cat(dW, -2)
-
-    def core(self, rho, Tn):
-        """Corrections from the voxels rho and the classical tensors Tn of the planes NET0 .. NET0 + NNET - 1."""
-        B, NY, N = rho.shape[0], Tn.shape[-2], Tn.shape[-1]
-        # first layer on [4x4x4 voxel window of every node, 48 classical entries]: the window part is a stride-3
-        # 4x4x4 convolution of the padded voxel volume (same weights, no window or concatenated tensor formed)
-        w = self.inp.weight
-        h = F.conv3d(sin.node_window_volume(rho, NET0, NNET), w[:, :64].reshape(-1, 1, 4, 4, 4), stride=3)
-        h = F.gelu(h + F.conv3d(Tn.permute(0, 2, 3, 1, 4, 5).reshape(B, 48, NNET, NY, N), w[:, 64:],
-                                self.inp.bias))
-        ckpt = torch.is_grad_enabled() and h.requires_grad and h.numel() > 2 ** 26   # large domains: recompute
-        for conv in self.body:
-            if ckpt:
-                h = checkpoint(_body_layer, conv, h, use_reentrant=False)
-            else:
-                h = _body_layer(conv, h)
-        d = self.head(h)[:, :, OUT0 - NET0:OUT0 - NET0 + NOUT]                        # (B, 51, NOUT, NY, N)
-        dT = d[:, :48].reshape(B, 8, 6, NOUT, NY, N).permute(0, 3, 1, 2, 4, 5)       # (B, NOUT, 8, 6, NY, N)
-        return dT, d[:, 48:]                                                           # (B, 3, NOUT, NY, N)
+        super().__init__(width, depth, slab0=SLAB0, clad_nm=a.clad)
 
 
-ClosureTiO2 = ClosureSiN                           # name used by the material-generic design scripts
+ClosureTiO2 = ClosureSiN
 
 
 def apply_closure(net, rho, T, W, eps_inf_t):
-    """Corrected octant tensors and pole weights (whole grid)."""
-    dT, dW = net.tiled(rho, T, TILE) if TILE else net(rho, T)
-    Tn = prep_cuda.corrected(T[:, OUT0:OUT0 + NOUT], dT)
-    Tn = torch.cat([T[:, :OUT0], Tn, T[:, OUT0 + NOUT:]], 1)
-    kd = yt.oct_diagonals(Tn)
-    Wn = []
-    for c, (w, k) in enumerate(zip(W, kd)):
-        hi = OUT0 + NOUT if c < 2 else OUT0 + NOUT - 1
-        wc = w[:, OUT0:hi] * torch.exp(dW[:, c, :hi - OUT0])
-        cap = 1.0 / (eps_inf_t * k[:, OUT0:hi])                                        # coupling of bulk SiN
-        wc = wc / torch.clamp(wc / cap, min=1.0)
-        Wn.append(torch.cat([w[:, :OUT0], wc, w[:, hi:]], 1))
-    return Tn, Wn
+    return _apply(net, rho, T, W, eps_inf_t, diagonal=yt.oct_diagonals, tile=TILE)
 
 
 def solver_inputs(co, net, rho):

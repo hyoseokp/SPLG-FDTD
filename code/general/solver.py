@@ -16,7 +16,7 @@ import torch.nn.functional as F
 CODE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CODE))
 import common as cm  # noqa: E402
-from engine import ENGINE, cu, schedule  # noqa: E402
+from engine import ENGINE, cu as cu, schedule  # noqa: E402
 import metrics as mt  # noqa: E402
 import prep_cuda  # noqa: E402
 import tio2  # noqa: E402
