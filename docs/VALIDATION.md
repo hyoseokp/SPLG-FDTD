@@ -296,6 +296,8 @@ separately. The JSON also gives ns per cell-step and GCell/s.
 
 ## Inverse-design iteration
 
+### SiN with two Lorentz poles
+
 A published SiN model maps 18×72×72 design voxels to a 24×24×52
 grid with eight CPML layers per side, two poles and M. Each iteration
 runs 256 steps (21.519 fs) and optimizes the coherent zeroth-order
@@ -330,6 +332,51 @@ or weak-gradient designs should compare the reverse and checkpoint gradients
 on their actual support. Storage is dominated by the network and graph
 buffers in this small example. The checkpoint run even has a slightly
 lower peak here.
+
+### General dielectric with L0
+
+```bash
+python code/benchmark_engines.py --inverse-only --inverse-model general --output inverse-l0.json
+```
+
+This [second run](validation/inverse-l0-rtx5080.json) uses the released
+[L0 weights](../code/general/models/L0), TorchFDTD c101164, CUDA and
+the same 24×24×52 grid, duration, CPML and readout as the SiN timing.
+There are no poles or active-region cuts. A 360 nm design layer has
+93,312 logits. Its relative permittivity is `1 + (2.2² − 1) sigmoid(logit)`
+with 23 coarse cells of air on either side. Source and monitor planes
+are at indices 10 and 42. The objective is the negative mean squared
+magnitude of the spatial mean of Ex at 520, 580 and 650 nm. It is a raw
+signal, without flux normalization. The gradient is with respect to the
+design logits. Each row uses the same public material builder to isolate
+the effect of the solver. Designs are seeded identically within a
+precision. PyTorch can generate different samples across precisions.
+
+Each timing uses the median of seven synchronized iterations after two
+warm-up steps. The JSON includes setup, both warm-ups, individual phase
+and wall times, nonzero gradient norms and losses. Adam uses a learning
+rate of 0.025. The CNN column is included in material time. Peak memory
+counts live PyTorch allocations above the pre-setup baseline in MiB.
+
+| Precision | Engine and mode | CNN ms | Material ms | Forward ms | Backward ms | Adam ms | Wall ms | Peak MiB | Gradient vs B |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| FP32 | B reverse | 5.66 | 10.92 | 5.14 | 52.33 | 0.08 | 67.89 | 450.92 | 0 |
+| FP32 | C reverse | 5.73 | 10.63 | 5.50 | 50.16 | 0.08 | 66.83 | 442.11 | 6.31e-10 |
+| FP32 | C public reverse | 5.67 | 10.32 | 6.22 | 51.39 | 0.07 | 66.79 | 442.11 | 5.58e-10 |
+| FP32 | C checkpoint | 6.70 | 12.02 | 52.20 | 212.36 | 0.09 | 281.20 | 424.33 | 1.93e-5 |
+| FP64 | B reverse | 140.99 | 147.67 | 12.41 | 107.82 | 0.10 | 267.27 | 885.36 | 0 |
+| FP64 | C reverse | 140.25 | 145.78 | 12.32 | 107.63 | 0.09 | 267.89 | 885.12 | 1.31e-18 |
+| FP64 | C public reverse | 139.65 | 144.46 | 12.87 | 108.25 | 0.12 | 265.86 | 885.12 | 1.18e-18 |
+| FP64 | C checkpoint | 139.76 | 145.63 | 49.84 | 243.09 | 0.11 | 447.28 | 851.00 | 6.64e-14 |
+
+The recorded exit fields and losses agreed exactly across engines within
+each precision. The peak residual field after reversal was 7.36e−7 in
+FP32 and 1.36e−15 in FP64. The public and reference reverse timings
+overlap across repeats. The largest discrepancy in the table compares
+checkpointing with reverse reconstruction, two ways of recovering the
+forward state for the adjoint. FP64 greatly reduces that discrepancy.
+Even the fastest FP64 field loop spends much less time propagating than
+the CNN spends constructing the material on this GPU.
 
 ## Research script checks
 

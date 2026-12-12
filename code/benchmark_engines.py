@@ -1,4 +1,4 @@
-"""Matched Yee/Hodge field loops and SiN inverse-design iterations on one CUDA GPU.
+"""Matched Yee/Hodge field loops and SiN or L0 inverse-design iterations on one CUDA GPU.
 
 Run outside pytest so CPU and GPU reservations do not interact with other tests.
 The original solver is imported directly, regardless of SPLG_ENGINE.
@@ -303,7 +303,7 @@ def forward(dtype, width, repeat, film=False):
 
 
 @torch.enable_grad()
-def measure_inverse(dtype, width, repeat, module, *, public=False, graph=True, checkpoint=False):
+def measure_inverse(dtype, width, repeat, module, *, model="sin", public=False, graph=True, checkpoint=False):
     """Time a real trajectory, including a common released network and Adam.
 
     B and C use the same low-level plane interface. The additional public
@@ -319,20 +319,29 @@ def measure_inverse(dtype, width, repeat, module, *, public=False, graph=True, c
         torch.randn(1, 18, width * 3, width * 3, generator=gen, device="cuda", dtype=dtype) * 0.8
     ).requires_grad_()
 
+    def volume():
+        rho = logits.sigmoid()
+        if model == "sin":
+            return rho
+        # L0 takes the entire box. Centre the same 18-voxel design in air
+        # with 23 coarse cells on each side. Maximum physical index 2.2.
+        return 1 + torch.nn.functional.pad((2.2**2 - 1) * rho, (0, 0, 0, 0, 69, 69))
+
     def setup():
-        net = Closure.from_pretrained("sin").to("cuda", dtype)
+        net = Closure.from_pretrained(model).to("cuda", dtype)
         with torch.no_grad():
-            sample = net(logits.sigmoid())
+            sample = net(volume())
             grid = sample.grid(256, LAM)
             sim = HodgeSimulation(grid, pulse(grid, dtype), engine="cuda")
             cy = module.CudaYee(sim.schedule(), sample.fit.k0, sample.fit.n0)
-            cy.set_poles(sample.poles.coefficients, sample.poles.m)
+            if sample.poles is not None:
+                cy.set_poles(sample.poles.coefficients, sample.poles.m)
             cy.graph = graph
         optimizer = torch.optim.Adam([logits], lr=0.025, foreach=False)
         return net, grid, sim, cy, optimizer
 
     (net, g, sim, cy, optimizer), setup_ms = elapsed(setup)
-    active = (14, 28)
+    active = (14, 28) if model == "sin" else None
     reverse = None if checkpoint else module.interior_interval(cy)
     if module is reference:
         reference.GRAPH = graph
@@ -357,7 +366,7 @@ def measure_inverse(dtype, width, repeat, module, *, public=False, graph=True, c
         start = perf_counter()
         begin.record()
         optimizer.zero_grad(set_to_none=True)
-        material = net(logits.sigmoid())
+        material = net(volume())
         ready.record()
         if public:
             y = sim.run(metric=material.metric, poles=material.poles, cuda=options)
@@ -365,7 +374,7 @@ def measure_inverse(dtype, width, repeat, module, *, public=False, graph=True, c
             y = module.run(
                 cy,
                 material.metric.octants,
-                W=material.poles.weights,
+                W=None if material.poles is None else material.poles.weights,
                 pol="x",
                 reverse=reverse,
                 trace="device",
@@ -411,6 +420,7 @@ def measure_inverse(dtype, width, repeat, module, *, public=False, graph=True, c
         forward_ns_per_cell_step=times["ns_per_cell_step"],
         **medians,
         iteration_samples_ms=[a[0]["iteration_ms"] for a in measured],
+        phase_samples_ms={k: [a[0][k] for a in measured] for k in medians if k != "iteration_ms"},
         loss=[a[3] for a in measured],
     )
     if not checkpoint:
@@ -422,7 +432,7 @@ def measure_inverse(dtype, width, repeat, module, *, public=False, graph=True, c
     return row, g, torch.stack([a[1] for a in measured]), torch.stack([a[2] for a in measured])
 
 
-def inverse(dtype, width, repeat):
+def inverse(dtype, width, repeat, model="sin"):
     rows = []
     ref_y, ref_grad = None, None
     for module, public, graph, checkpoint in (
@@ -432,8 +442,11 @@ def inverse(dtype, width, repeat):
         (integrated, False, False, True),
     ):
         row, g, y, grad = measure_inverse(
-            dtype, width, repeat, module, public=public, graph=graph, checkpoint=checkpoint
+            dtype, width, repeat, module, model=model, public=public, graph=graph, checkpoint=checkpoint
         )
+        if not torch.isfinite(y).all() or not torch.isfinite(grad).all() or not grad[0].norm() > 0:
+            raise RuntimeError("Expected finite fields and nonzero finite design gradients")
+        row["design_gradient_l2"] = float(grad[0].norm())
         if ref_y is None:
             ref_y, ref_grad = y, grad
         row["relative_field_vs_B"] = relative(y, ref_y)
@@ -451,6 +464,12 @@ def inverse(dtype, width, repeat):
         dt_fs=g.dt_s * 1e15,
         duration_fs=g.dt_s * g.steps * 1e15,
         pml=g.pml,
+        pml_profile=g.pml_profile,
+        model=model,
+        design_shape=(18, 3 * width, 3 * width),
+        design_seed=391,
+        optimizer="Adam",
+        learning_rate=0.025,
         wavelengths_um=g.wavelengths,
         source_z=g.source_z,
         monitor_z=g.monitor_z,
@@ -489,7 +508,10 @@ def main():
     parser.add_argument("--inverse-width", type=int, default=24)
     parser.add_argument("--repeat", type=int, default=7)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--forward-only", action="store_true")
+    part = parser.add_mutually_exclusive_group()
+    part.add_argument("--forward-only", action="store_true")
+    part.add_argument("--inverse-only", action="store_true")
+    parser.add_argument("--inverse-model", choices=("general", "sin"), default="sin")
     args = parser.parse_args()
     if not torch.cuda.is_available() or min(args.width, args.inverse_width) < 6 or args.repeat < 3:
         parser.error("Use CUDA with widths >= 6 and at least 3 repeats")
@@ -512,12 +534,13 @@ def main():
         forward=[],
         inverse=[],
     )
-    for dtype in (torch.float32, torch.float64):
-        for film in (False, True):
-            info["forward"].append(forward(dtype, args.width, args.repeat, film))
+    if not args.inverse_only:
+        for dtype in (torch.float32, torch.float64):
+            for film in (False, True):
+                info["forward"].append(forward(dtype, args.width, args.repeat, film))
     if not args.forward_only:
         for dtype in (torch.float32, torch.float64):
-            info["inverse"].append(inverse(dtype, args.inverse_width, args.repeat))
+            info["inverse"].append(inverse(dtype, args.inverse_width, args.repeat, args.inverse_model))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(info, indent=2, allow_nan=False) + "\n", encoding="utf8", newline="\n")
 
