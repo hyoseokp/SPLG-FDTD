@@ -5,7 +5,7 @@ quarter with --check).
 Same design as design_lens_d4.py: K layers of equal thickness (H / K), every layer a D4-symmetric freeform pattern,
 latent on 20 nm voxels -> Gaussian filter (sigma = half the minimum feature) -> sigmoid -> tanh projection -> disk
 mask -> extrusion through the layer -> classical tensors + closure -> quarter solver -> isolated-aperture
-Rayleigh-Sommerfeld focus -> soft minimum over the wavelengths; schedule of the voxel-lens study (beta 2 for 40
+Rayleigh-Sommerfeld focus -> soft minimum over the wavelengths; schedule (beta 2 for 40
 iterations, then +3 % per iteration up to --beta-max; Adam with lr min(lr, 0.1 / beta); the binary design is evaluated
 every --eval-every iterations and the best binary iterate is kept).
 

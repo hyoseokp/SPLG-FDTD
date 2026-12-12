@@ -6,7 +6,7 @@ tanh projection, extruded through the layer. The quarter's voxels (centre to cel
 (exact for the symmetric structure), the classical tensors and closure run on that block and are cropped to the
 quarter's coarse nodes; the quarter solver (mirror ghosts) gives the quarter exit field, unfolded to the full plane
 for the isolated-aperture Rayleigh-Sommerfeld focus (lens_eval); soft minimum over the design wavelengths.
-Schedule of the voxel-lens study: beta = 2 for 40 iterations, then +3 % per iteration up to --beta-max, Adam with
+Schedule: beta = 2 for 40 iterations, then +3 % per iteration up to --beta-max, Adam with
 learning rate min(lr, 0.1 / beta); the binary design (threshold 0.5) is evaluated every --eval-every iterations and
 the best binary iterate is saved.
 --material selects the material/training modules (tio2 -> tio2, train_tio2; sin -> sin, train_sin).
