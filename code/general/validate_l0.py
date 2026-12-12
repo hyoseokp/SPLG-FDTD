@@ -2,6 +2,7 @@
 
 Generate the three sets with gen_data.py. Run this file with the integrated
 engine selected. The original solver is imported independently in this process.
+Use --cpu-materials without a dataset to check L0 tensors without field solves.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import torch
 # isort: split
 import closure
 import reference_solver as paper
+import structures
 import train
 from splg import Closure
 
@@ -101,21 +103,84 @@ def summarize(rows):
     }
 
 
+@torch.no_grad()
+def cpu_materials(groups, count):
+    """Regenerate the input geometry, admit the metric and check its spectrum independently."""
+    from splg.cholesky import _mat
+    from torchfdtd.hodge import HodgeSimulation
+
+    model = Closure.from_pretrained("general")
+    rows = []
+    for group in groups:
+        for seed in range(FIRST[group], FIRST[group] + count):
+            eps, _, meta = structures.device(seed, group)
+            material = model(eps[None].float())
+            wavelengths = tuple(v / 1000 for v in sv.LAM if v >= sv.MIN_PPW * 60 * meta["n_hi"])
+            grid = material.grid(1190, wavelengths)
+            sim = HodgeSimulation(grid, torch.zeros(grid.steps, dtype=eps.dtype))
+            scales, pairs, upper = material.metric.assemble(sim)
+            if not all(torch.isfinite(v).all() for v in (*scales, pairs)):
+                raise RuntimeError(f"Nonfinite operator at seed {seed}")
+            tensor = material.metric.octants.movedim(3, -1).contiguous().double()
+            eigenvalues = torch.linalg.eigvalsh(_mat(tensor))
+            low, high = eigenvalues.aminmax()
+            if not (0 < low <= high < upper):
+                raise RuntimeError(f"Octant spectrum outside the admitted range at seed {seed}")
+            rows.append(
+                {
+                    "seed": seed,
+                    "group": group,
+                    "valid_frequencies": len(wavelengths),
+                    "min_eig": low.item(),
+                    "max_eig": high.item(),
+                    "upper_bound": upper,
+                }
+            )
+            print(group, seed, low.item(), high.item(), flush=True)
+    return {
+        "model_sha256": hashlib.sha256((MODEL / "last.pt").read_bytes()).hexdigest(),
+        "torch": str(torch.__version__),
+        "device": "cpu",
+        "dtype": "float32",
+        "eigensolve_dtype": "float64",
+        "field_solves": 0,
+        "samples": rows,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("data", type=Path)
+    parser.add_argument("data", type=Path, nargs="?")
+    parser.add_argument(
+        "--cpu-materials", action="store_true", help="check metrics only, without DATA or CUDA"
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--groups", nargs="+", choices=tuple(FIRST), default=list(FIRST))
     parser.add_argument("--count", type=int, default=20, help="first 1 to 20 seeds per group")
     args = parser.parse_args()
-    if sv.ENGINE != "torchfdtd" or not torch.cuda.is_available():
-        parser.error("Use SPLG_ENGINE=torchfdtd, CUDA PyTorch and CuPy")
     if not 1 <= args.count <= 20 or len(set(args.groups)) != len(args.groups):
         parser.error("Use unique groups and 1 to 20 structures per group")
+    sv.install()
+    if args.cpu_materials:
+        if args.data is not None:
+            parser.error("Omit DATA for --cpu-materials, which regenerates the geometry")
+        report = cpu_materials(args.groups, args.count)
+    else:
+        if args.data is None or sv.ENGINE != "torchfdtd" or not torch.cuda.is_available():
+            parser.error(
+                "Provide DATA with SPLG_ENGINE=torchfdtd, CUDA PyTorch and CuPy, or use --cpu-materials"
+            )
+        report = compare_fields(args)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(
+        json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf8", newline="\n"
+    )
+
+
+def compare_fields(args):
     torch.backends.cudnn.allow_tf32 = False
     torch.backends.cudnn.deterministic = True
     torch.set_float32_matmul_precision("highest")
-    sv.install()
     model, fit = closure.load_net(MODEL)
     packaged = Closure.from_pretrained("general").cuda()
     torch.testing.assert_close(packaged.net.state_dict(), model.state_dict(), rtol=0, atol=0)
@@ -153,10 +218,7 @@ def main():
         print(group, summarize(rows), flush=True)
         all_rows.extend(rows)
     report["overall"] = summarize(all_rows)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(
-        json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf8", newline="\n"
-    )
+    return report
 
 
 if __name__ == "__main__":

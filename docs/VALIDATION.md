@@ -25,7 +25,7 @@ paper's symmetric CPML profile. This preserves the boundary tables at
 control uses the project profile for all three engines. The merged
 [TorchFDTD 209d922](https://github.com/hyoseokp/TorchFDTD/commit/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59)
 has the same tree as the tested combination of c101164 and 397b9a2.
-That tree passed 441 selected upstream tests and all 24 SPLG tests.
+That tree passed 441 selected upstream tests and all 27 SPLG tests.
 The 18 Yee control rows reproduced the original losses and derivative
 comparisons.
 The CUDA reproduction uses a GeForce RTX 5080, Windows, Python 3.11,
@@ -181,6 +181,23 @@ the free-space wavenumber. Average only the wavelengths with at least
 3.5 coarse cells per wavelength at the device's highest index. Average
 those device means with equal weight. The extrapolation estimates a
 continuum solution and has its own discretization error.
+
+### Verify the materials on CPU without reference files
+
+```bash
+python code/general/validate_l0.py --cpu-materials --output l0-cpu.json
+```
+
+This CPU-only check regenerates geometry from the 60 seeds and runs the
+public metric admission checks on the resolved wavelengths. The
+[CPU report](validation/l0-materials-cpu.json) was generated with PyTorch
+2.15.0+cpu. It also diagonalizes the FP32 octants in FP64, independently
+of the admission test. Across 24,624,000 symmetric 3×3 matrices the
+smallest eigenvalue was 0.0136817 and the largest was 1.0000237. The
+latter exceeds one slightly and is inside the implementation's 1.001
+tolerance, which is included in the CFL check. All scales and pair
+couplings were finite. No field solves are performed by this command.
+The GPU checks below use the saved fine-grid data.
 
 ### Regenerate all 60 devices
 
