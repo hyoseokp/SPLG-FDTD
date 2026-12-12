@@ -244,6 +244,15 @@ for precision in float32 float64; do
   LH_PERIOD_NM=960 LH_LAMBDAS_NM=450,540,630 python test_dist.py $precision
 done
 unset LH_LAMBDAS_NM
+for mode in reference torchfdtd; do
+  SPLG_ENGINE=$mode python test_sin_coarse.py
+  for precision in float32 float64; do
+    SPLG_ENGINE=$mode python test_d4.py $precision
+    SPLG_ENGINE=$mode python test_d4_dist.py $precision
+  done
+done
+python test_d4_dist_comm.py
+python test_focal_weights.py
 cd general
 python test_general.py
 python test_bloch.py
@@ -267,6 +276,27 @@ python test_stability.py
   With 3 device or 4 host-record segments, the maximum reported gradient
   discrepancy was 1.3e−5 in FP32 and 3.5e−14 in FP64. Multiple physical
   GPUs and NCCL remain unverified.
+* In a 400 fs two-pole test with a 3.84 µm stack, both codes produced
+  finite exit amplitudes after 4759 steps. The maximum order norms were
+  1.020 and 0.827 for the two random patterns and 1.185 for the solid SiN block.
+  The separate CPU check of the optical objective evaluated an ideal
+  lens by Rayleigh–Sommerfeld quadrature. At 420 and 670 nm and focal
+  lengths from 9 µm to 12.5 mm, the largest reported error against the
+  analytic result was 5.8e−5. The folded quarter weights differed from
+  direct evaluation on the full symmetric field by at most 5.6e−7.
+* For TiO₂, 714 steps and an 80×80 grid on 57 node planes, the unfolded quarter
+  differed from the full periodic field by 1.52e−6 in FP32 and 2.92e−15
+  in FP64 (relative maximum norm). The largest reported material gradient
+  differences were 9.7e−6 and 2.1e−14. For SiN, 1547 steps and a 48×48
+  grid on 111 node planes, the field differences were 2.1e−6 and 3.9e−15, and
+  gradient differences reached 1.4e−4 and 1.9e−13. These comparisons
+  exclude the off-diagonal terms on mirror planes. Both engines reported
+  the same discrepancies. Splitting the SiN quarter into 1–4 logical
+  strips reproduced the unsplit quarter exactly in both precisions,
+  including all seven input gradients. The separate CPU message test
+  uses threads to emulate 1–4 ranks. The automated tests also check
+  the integrated message packing with two owned rows per rank, both
+  staggerings and the two-rank case where both neighbors are the same peer.
 * The profiled tests use the original scripts' historical coefficients
   where no fit is specified. The independent Bloch supercell comparison
   was within 6.3e−16. The largest directional derivative discrepancy

@@ -14,7 +14,7 @@ tio2.install(1200, 60.0)
 import torch  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 
-import cuda_yee as cu  # noqa: E402
+from engine import cu  # noqa: E402
 import d4_yee as d4  # noqa: E402
 import yee3d_torch as yt  # noqa: E402
 
@@ -88,10 +88,14 @@ print(f"{dt}, full cell {N}x{N}x{P}, quarter {M}x{M} (+ghosts), {cyf.g.steps} st
 print("exit field (unfolded quarter vs full):", f"{rel(Eu.detach(), Ef.detach()):.2e}")
 off = torch.ones(M, M, device=dev, dtype=torch.bool)
 off[0], off[-1], off[:, 0], off[:, -1] = False, False, False, False                    # OD: off-plane nodes
+tol_e, tol_g = (1e-5, 5e-4) if dt == torch.float32 else (1e-12, 1e-11)
+assert rel(Eu.detach(), Ef.detach()) < tol_e, "Quarter exit differs from the full cell"
 out = []
 for k in names:
     gq, gf = Lq[k].grad, Lf[k].grad
     if k == "OD":
         gq, gf = gq[..., off], gf[..., off]
-    out.append(f"{k} {rel(gq, gf):.1e}")
+    error = rel(gq, gf)
+    assert error < tol_g, (k, error)
+    out.append(f"{k} {error:.1e}")
 print("gradients wrt the quarter inputs:", "  ".join(out))

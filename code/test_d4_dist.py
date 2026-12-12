@@ -14,7 +14,7 @@ sin.install(3840, 130.0)
 import torch  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 
-import cuda_yee as cu  # noqa: E402
+from engine import cu  # noqa: E402
 import d4_yee as d4  # noqa: E402
 import dist_yee as dy  # noqa: E402
 import yee3d_torch as yt  # noqa: E402
@@ -91,6 +91,11 @@ gq = grads(Lq)
 print(f"{dt}, full cell {N}x{N}x{P}, quarter {M}x{M}, {cyf.g.steps} steps")
 print("quarter vs full cell: exit", f"{rel(d4.unfold_exit(Eq).detach(), Ef.detach()):.1e}", " grads",
       "  ".join(f"{k} {rel(gq[k][..., off] if k == 'OD' else gq[k], gf[k][..., off] if k == 'OD' else gf[k]):.1e}" for k in names))
+tol_e, tol_g = (1e-5, 5e-4) if dt == torch.float32 else (1e-12, 1e-11)
+assert rel(d4.unfold_exit(Eq.detach()), Ef.detach()) < tol_e, "Quarter exit differs from the full cell"
+for k in names:
+    q_grad, full_grad = (gq[k][..., off], gf[k][..., off]) if k == "OD" else (gq[k], gf[k])
+    assert rel(q_grad, full_grad) < tol_g, (k, rel(q_grad, full_grad))
 for S in (1, 2, 3, 4):
     d4s = d4.D4Strips(dy.LocalComm(), [make_cy() for _ in range(S)], Nq, range(S), S)
     Ls = {k: v.clone().requires_grad_(True) for k, v in q.items()}
@@ -101,6 +106,9 @@ for S in (1, 2, 3, 4):
     Es = torch.cat(d4.run_quarter_strips(d4s, inputs, trace="device", active=act), -2)
     loss_of(d4.unfold_exit(Es)).backward()
     gs = grads(Ls)
+    assert rel(Es.detach(), Eq.detach()) < tol_e, ("strip exit", S)
+    for k in names:
+        assert rel(gs[k], gq[k]) < tol_g, (S, k, rel(gs[k], gq[k]))
     print(f"{S} strips {[r1 - r0 for r0, r1 in d4s.rows]} vs quarter: exit {rel(Es.detach(), Eq.detach()):.1e} "
           f"(bit-identical {torch.equal(Es.detach(), Eq.detach())})  grads",
           "  ".join(f"{k} {rel(gs[k], gq[k]):.1e}" for k in names),

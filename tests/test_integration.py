@@ -210,3 +210,44 @@ def test_uniform_sin_reverse_vs_checkpoint(dtype, monkeypatch):
         errors = relative(field, baseline), relative(grad, expected)
         print(dtype, "SiN reverse vs checkpoint field and density VJP", errors)
         assert max(errors) < (3e-5 if dtype == torch.float32 else 2e-12)
+
+
+@pytest.mark.parametrize("world", [1, 2, 3, 4])
+def test_engine_strip_messages(world):
+    """Check packing and rank order on CPU, including two directions to the same peer."""
+    from concurrent.futures import ThreadPoolExecutor
+    from queue import Queue
+
+    from test_d4_dist_comm import FakeDist
+    from torchfdtd.hodge import strips
+
+    # Replace only the process group. Exercise the engine's actual drive,
+    # pack, four P2P operations and unpack for both Yee staggerings.
+    boxes = {(s, t): Queue() for s in range(world) for t in range(world)}
+
+    class Comm(strips.NcclComm):
+        def __init__(self, rank):
+            self.rank, self.world = rank, world
+            self.up, self.dn = (rank - 1) % world, (rank + 1) % world
+            self.dist = FakeDist(rank, boxes)
+
+    def check(rank):
+        def steps():
+            for name, planes in (("E", (5, 5, 4)), ("H", (4, 4, 5)), ("J", (5, 5, 4))):
+                cells = world * 2
+                start, stop = strips.strip_rows(cells, world, rank)
+                full = tuple(
+                    torch.arange(2 * p * cells * 7, dtype=torch.float64).view(2, p, cells, 7) + 10000 * i
+                    for i, p in enumerate(planes)
+                )
+                local = tuple(torch.nn.functional.pad(x[..., start:stop, :], (0, 0, 2, 2)) for x in full)
+                yield name, local
+                index = torch.arange(start - 2, stop + 2) % cells
+                for got, source in zip(local, full):
+                    assert torch.equal(got, source.index_select(-2, index))
+
+        Comm(rank).drive([(steps(), "cpu")])
+
+    with ThreadPoolExecutor(max_workers=world) as pool:
+        list(pool.map(check, range(world)))
+    assert all(q.empty() for q in boxes.values())
