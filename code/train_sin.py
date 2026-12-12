@@ -63,7 +63,7 @@ if __name__ == "__main__" and "LOCAL_RANK" in os.environ:                       
     cupy.cuda.Device(torch.cuda.current_device()).use()                          # the solver kernels run on it too
 sin.install(a.H, a.T_fs, a.clad)
 import common as cm  # noqa: E402
-import cuda_yee as cu  # noqa: E402
+from engine import ENGINE, cu, schedule  # noqa: E402
 import metrics as mt  # noqa: E402
 import prep_cuda  # noqa: E402
 import train_closure as tc  # noqa: E402
@@ -235,9 +235,15 @@ class Coarse:
     def __init__(self, device):
         self.dev = device
         fit = json.load(open(Path(__file__).with_name("k0n0_coarse_sin.json")))["60"]   # air, silica, SiN + M
-        self.grid = yt.Grid(DX, fit["dt"])
-        self.sim = yt.Simulation(self.grid, device)
+        if ENGINE == "reference":
+            self.grid = yt.Grid(DX, fit["dt"])
+            self.sim = yt.Simulation(self.grid, device)
+        else:
+            self.sim = schedule(DX, fit, device, torch.float32, yt.source_waveform)
+            self.grid = self.sim.g
         self.cy = cu.CudaYee(self.sim, fit["k0"], fit["n0"])
+        if ENGINE == "torchfdtd":
+            self.cy.graph = os.environ.get("LH_CUDA_GRAPH", "0") == "1"
         self.eps_inf, coef, self.pole_err = sin.fit_poles(DX, fit["dt"])
         self.cy.set_poles(coef, fit["m"])
         self.fit = fit
@@ -246,12 +252,14 @@ class Coarse:
         with torch.no_grad():                                                          # all-silica normalization
             Wz = [torch.zeros(1, self.P, n, n, device=device), torch.zeros(1, self.P, n, n, device=device),
                   torch.zeros(1, self.P - 1, n, n, device=device)]
-            self.e_ref = cu.run(self.cy, vol_iso(self.P, n, device), W=Wz)[0, :, 0].mean((-1, -2))
+            self.e_ref = cu.run(self.cy, vol_iso(self.P, n, device), W=Wz, reverse="auto" if getattr(self.cy, "graph", False) else None)[0, :, 0].mean((-1, -2))
 
     def classical(self, rho):
         return sin.coarse_classical_fast(rho, self.eps_inf, self.P)
 
     def orders(self, T, W, reverse=None):
+        if getattr(self.cy, "graph", False) and reverse is None:
+            raise ValueError("LH_CUDA_GRAPH=1 needs reverse reconstruction. Use 0 for full training gradients.")
         E = cu.run(self.cy, T, W=W, reverse=reverse)
         o = mt.orders_native(E, DX) / self.e_ref[None, :, None, None, None]
         return mt.crop_orders(o, 2 * KEEP + 1)
