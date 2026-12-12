@@ -126,9 +126,11 @@ class Closure(nn.Module):
             raise ValueError("Use a batched FP32/FP64 volume with three fine voxels per coarse cell")
         if self.net is not None:
             p = next(self.net.parameters())
-            if not volume.is_cuda or p.device != volume.device or p.dtype != volume.dtype:
-                raise ValueError("Move the network and input to the same CUDA device and precision")
-            if (
+            if p.device != volume.device or p.dtype != volume.dtype:
+                raise ValueError("Move the network and input to the same device and precision")
+            if volume.device.type not in ("cpu", "cuda") or (self.kind == "sin" and not volume.is_cuda):
+                raise ValueError("General supports CPU and CUDA. SiN requires CUDA and CuPy.")
+            if volume.is_cuda and (
                 volume.shape[-1] * volume.shape[-2] * volume.shape[0] * (volume.shape[1] // 3 + 47) * 48 // 9
                 >= 2**31
             ):
@@ -142,7 +144,10 @@ class Closure(nn.Module):
         if self.net is not None:
             if min(volume.shape[-2:]) < 3 * self.net.depth + 2:
                 raise ValueError("Increase the lateral width to fit the general closure padding")
-            with torch.cuda.device(volume.device):
+            if volume.is_cuda:
+                with torch.cuda.device(volume.device):
+                    t = self.net(volume, t)
+            else:
                 t = self.net(volume, t)
         index = float(volume.detach().max().sqrt())
         if index > self.fit.max_index:

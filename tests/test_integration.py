@@ -167,6 +167,80 @@ def test_refit_envelope_and_held_out_dispersion():
     assert abs(v - 1).max() < 0.003
 
 
+def test_l0_cpu_density_directional_derivative():
+    # Stay away from the derivative kink at the vacuum cap during differencing.
+    net = Closure.from_pretrained("general").double()
+    gen = torch.Generator().manual_seed(2026)
+    eps = 1.8 + 1.6 * torch.rand((1, 36, 18, 15), generator=gen, dtype=torch.double)
+    uniform = torch.full_like(eps, 2.25)
+    torch.testing.assert_close(net(uniform).metric.octants, classical(uniform), rtol=0, atol=1e-13)
+    with torch.no_grad():
+        material = net(eps)
+        assert material.poles is None and material.shape == (5, 6, 12)
+        assert relative(material.metric.octants, classical(eps)) > 1e-3
+        grid = material.grid(32, (0.55, 0.66), source_z=3, monitor_z=9, pml=2)
+    sim = HodgeSimulation(grid, torch.randn(32, generator=gen, dtype=eps.dtype), chunk=8)
+
+    def objective(volume):
+        y = sim.run(metric=net(volume).metric)
+        return y[:, :, 0].mean((-2, -1)).abs().square().mean()
+
+    eps.requires_grad_()
+    (grad,) = torch.autograd.grad(objective(eps), eps)
+    direction = torch.randn(eps.shape, generator=gen, dtype=eps.dtype)
+    h = 1e-5
+    with torch.no_grad():
+        fd = (objective(eps + h * direction) - objective(eps - h * direction)) / (2 * h)
+    vjp = (grad * direction).sum()
+    assert vjp.abs() > 1e-9
+    print("L0 CPU directional derivative", relative(vjp, fd))
+    torch.testing.assert_close(vjp, fd, rtol=2e-6, atol=1e-12)
+
+
+@pytest.mark.cuda
+@gpu
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_l0_paper_vs_public(dtype, monkeypatch, request):
+    """Load both ways. Assemble the tensors, DFT and CPML independently."""
+    import closure
+
+    monkeypatch.setattr(torch.backends.cudnn, "allow_tf32", False)
+    monkeypatch.setattr(torch.backends.cudnn, "deterministic", True)
+    original = torch.get_float32_matmul_precision()
+    request.addfinalizer(lambda: torch.set_float32_matmul_precision(original))
+    torch.set_float32_matmul_precision("highest")
+    reference.install(360, 24, 480, [530, 650, 760])
+    legacy, stencils = closure.load_net(CODE / "general/models/L0")
+    legacy.to(dtype)
+    paper = reference.Solver(60, dtype=dtype, stencils=stencils)
+    gen = torch.Generator().manual_seed(2026)
+    eps = 1.8 + 2.7 * torch.rand((1, 126, 24, 24), generator=gen, dtype=dtype)
+    cpu = Closure.from_pretrained("general").to(dtype)
+    cpu_octants = cpu(eps).metric.octants
+    public = cpu.cuda()
+    eps = eps.cuda().requires_grad_()
+    old = legacy(eps, reference.classical(eps, 43))
+    material = public(eps)
+    new = material.metric.octants
+    profile = paper.profile([(0, 0, 0.0, 1.0, 0.0)])[None]
+    expected = paper.run(old, profile)
+    grid = material.grid(paper.g.steps, (0.53, 0.65, 0.76))
+    x = torch.arange(1, grid.steps + 1, dtype=torch.double) / grid.steps
+    taper = torch.where(x < 0.6, 1.0, 0.5 * (1 + torch.cos(torch.pi * (x - 0.6) / 0.4)))
+    sim = HodgeSimulation(grid, paper.sim.wave, taper=taper, engine="cuda")
+    actual = sim.run(metric=material.metric)
+    db, dc = [torch.autograd.grad(y.abs().square().sum(), eps)[0] for y in (expected, actual)]
+    errors = (
+        relative(new.cpu(), cpu_octants),
+        relative(new, old),
+        relative(actual, expected),
+        relative(dc, db),
+    )
+    print(dtype, "L0 CPU vs CUDA, paper vs public octants, DFT and dε", errors)
+    assert torch.isfinite(db).all() and db.norm() > 0
+    assert all(e < (5e-5 if dtype == torch.float32 else 2e-11) for e in errors)
+
+
 def test_general_checkpoint_contract(tmp_path):
     # Deserialization only. No learned performance is measured with synthetic weights.
     from splg.general import Closure as Network

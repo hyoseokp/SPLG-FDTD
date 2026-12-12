@@ -395,4 +395,8 @@ def classical(rho, sm, P, k0, eps_ref, eps_inf, eps_sub, eps_bg=1.0, k_air=None)
 def corrected(T, d):
     """Octant tensors T (B, planes, 8, 6, N, N) corrected by d (same shape) through their Cholesky factors and
     scaled to lambda_max <= 1; differentiable."""
+    if T.device.type == "cpu":
+        from .cholesky import corrected as torch_corrected
+
+        return torch_corrected(T.movedim(3, -1), d.movedim(3, -1)).movedim(-1, 3).contiguous()
     return _Corrected.apply(T, d)
