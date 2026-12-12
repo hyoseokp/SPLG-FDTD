@@ -260,6 +260,39 @@ The fine grid won all 12 comparisons with L0. At index 2.0 the learned
 correction helped only for oblique s polarization. The JSON label
 `yee20` is historical. The 20 nm solve uses the fine-grid stencils.
 
+### Oblique incidence on unseen structures
+
+Every [Bloch case](validation/l0-bloch-rtx5080.json) uses a new structure
+and random azimuth. At each nominal angle we used two in-distribution
+structures and one each from the gap and silicon sets, with two s and
+two p drives. The angles are in air at 1,000 nm. The Bloch phase stays
+fixed, so the angle changes with frequency. Each reference combines
+new 10 and 20 nm results as above. The order mask uses the **shifted**
+wavevector and a 0.98 margin on the free-space wavenumber. The incident
+order must propagate and the same 3.5-cell resolution rule applies.
+
+| Angle | Valid device-frequency pairs | Classical 60 nm | L0 60 nm | Fine 20 nm |
+| --- | ---: | ---: | ---: | ---: |
+| 15° | 108 | 45.31% | 10.07% | 11.91% |
+| 30° | 108 | 56.04% | 9.58% | 15.93% |
+| 45° | 112 | 27.63% | 5.98% | 6.27% |
+| 60° | 92 | 38.25% | 5.89% | 10.93% |
+| All 16 devices | 420 | 41.81% | 7.88% | 11.26% |
+
+Both engines returned identical error arrays and masks for all 16
+devices. L0 improved over classical on 16/16 and over the fine 20 nm
+solve on 12/16. Relative amplitude errors can exceed 100%. Silicon
+seed 930013 at 30° had a classical error of 144.67% and a learned error
+of 21.20%. The metric measures error in complex orders.
+
+```bash
+# From code/general
+SPLG_ENGINE=torchfdtd python cases.py bloch CASES
+for engine in reference torchfdtd; do
+  SPLG_ENGINE=$engine python evaluate.py models/L0 DATA CASES "$engine.json" bloch
+done
+```
+
 ### Absorbing boundaries after the source is off
 
 The [FP32](validation/l0-absorber-rtx5080.json) and
