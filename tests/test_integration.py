@@ -1,8 +1,8 @@
 """Executable comparisons with the original solvers. No training data needed."""
 
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import pytest
 import torch
@@ -10,11 +10,11 @@ import torch
 CODE = Path(__file__).resolve().parents[1] / "code"
 sys.path.insert(0, str(CODE))
 sys.path.insert(0, str(CODE / "general"))
-from splg import Closure
-from splg.api import M, SIN
-from torchfdtd.hodge import HodgeSimulation, GENERAL, classical
-import solver as sv
 import reference_solver as reference
+import solver as sv
+from splg import Closure
+from splg.api import SIN, M
+from torchfdtd.hodge import GENERAL, HodgeSimulation, classical
 
 gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA and CuPy required")
 
@@ -150,8 +150,8 @@ def test_sin_checkpoint(dtype):
 
 def test_refit_envelope_and_held_out_dispersion():
     import numpy as np
-    from torchfdtd.hodge import Fit, phase_velocity
     from refit import refit
+    from torchfdtd.hodge import Fit, phase_velocity
 
     with pytest.raises(ValueError):
         refit(50, 450, 0.7, (1, 2), 4)
@@ -181,12 +181,15 @@ def test_l0_cpu_density_directional_derivative():
         grid = material.grid(32, (0.55, 0.66), source_z=3, monitor_z=9, pml=2)
     sim = HodgeSimulation(grid, torch.randn(32, generator=gen, dtype=eps.dtype), chunk=8)
 
-    def objective(volume):
-        y = sim.run(metric=net(volume).metric)
+    head = net.net.head.weight.requires_grad_()
+
+    def objective(volume, weight=head):
+        mat = torch.func.functional_call(net, {"net.head.weight": weight}, (volume,))
+        y = sim.run(metric=mat.metric)
         return y[:, :, 0].mean((-2, -1)).abs().square().mean()
 
     eps.requires_grad_()
-    (grad,) = torch.autograd.grad(objective(eps), eps)
+    grad, dhead = torch.autograd.grad(objective(eps), (eps, head))
     direction = torch.randn(eps.shape, generator=gen, dtype=eps.dtype)
     h = 1e-5
     with torch.no_grad():
@@ -194,6 +197,13 @@ def test_l0_cpu_density_directional_derivative():
     vjp = (grad * direction).sum()
     assert vjp.abs() > 1e-9
     print("L0 CPU directional derivative", relative(vjp, fd))
+    torch.testing.assert_close(vjp, fd, rtol=2e-6, atol=1e-12)
+    direction = torch.randn(head.shape, generator=gen, dtype=head.dtype)
+    with torch.no_grad():
+        fd = (objective(eps, head + h * direction) - objective(eps, head - h * direction)) / (2 * h)
+    vjp = (dhead * direction).sum()
+    assert vjp.abs() > 1e-9
+    print("L0 CPU head directional derivative", relative(vjp, fd))
     torch.testing.assert_close(vjp, fd, rtol=2e-6, atol=1e-12)
 
 
@@ -211,13 +221,13 @@ def test_l0_paper_vs_public(dtype, monkeypatch, request):
     torch.set_float32_matmul_precision("highest")
     reference.install(360, 24, 480, [530, 650, 760])
     legacy, stencils = closure.load_net(CODE / "general/models/L0")
-    legacy.to(dtype)
+    legacy.to(dtype).requires_grad_(True)
     paper = reference.Solver(60, dtype=dtype, stencils=stencils)
     gen = torch.Generator().manual_seed(2026)
     eps = 1.8 + 2.7 * torch.rand((1, 126, 24, 24), generator=gen, dtype=dtype)
     cpu = Closure.from_pretrained("general").to(dtype)
     cpu_octants = cpu(eps).metric.octants
-    public = cpu.cuda()
+    public = cpu.cuda().requires_grad_(True)
     eps = eps.cuda().requires_grad_()
     old = legacy(eps, reference.classical(eps, 43))
     material = public(eps)
@@ -229,16 +239,53 @@ def test_l0_paper_vs_public(dtype, monkeypatch, request):
     taper = torch.where(x < 0.6, 1.0, 0.5 * (1 + torch.cos(torch.pi * (x - 0.6) / 0.4)))
     sim = HodgeSimulation(grid, paper.sim.wave, taper=taper, engine="cuda")
     actual = sim.run(metric=material.metric)
-    db, dc = [torch.autograd.grad(y.abs().square().sum(), eps)[0] for y in (expected, actual)]
+    db, *wb = torch.autograd.grad(expected.abs().square().sum(), (eps, *legacy.parameters()))
+    dc, *wc = torch.autograd.grad(actual.abs().square().sum(), (eps, *public.parameters()))
+    assert len(wb) == len(wc) == 11
     errors = (
         relative(new.cpu(), cpu_octants),
         relative(new, old),
         relative(actual, expected),
         relative(dc, db),
+        max(relative(a, b) for a, b in zip(wc, wb)),
     )
-    print(dtype, "L0 CPU vs CUDA, paper vs public octants, DFT and dε", errors)
+    print(dtype, "L0 CPU vs CUDA, paper vs public octants, DFT, dε and worst dθ", errors)
     assert torch.isfinite(db).all() and db.norm() > 0
     assert all(e < (5e-5 if dtype == torch.float32 else 2e-11) for e in errors)
+
+
+@pytest.mark.cuda
+@gpu
+def test_l0_symmetric_lattice(monkeypatch):
+    """The near-zero averaged normal at seed 900012 magnifies FP32 summation differences."""
+    import structures
+
+    monkeypatch.setattr(torch.backends.cudnn, "allow_tf32", False)
+    monkeypatch.setattr(torch.backends.cudnn, "deterministic", True)
+    sv.install()
+    eps, _, _ = structures.device(900012)
+    eps = eps[None].cuda()
+    net = Closure.from_pretrained("general").cuda()
+    with torch.no_grad():
+        old = reference.classical(eps, 57)
+        study = sv.classical(eps, 57)
+        expected = net.net(eps, old)
+        got = net(eps).metric.octants
+    assert relative(study, old) < 1e-6
+    assert relative(got, expected) < 1e-6
+
+
+def test_l0_requires_complete_held_set(monkeypatch, tmp_path):
+    import validate_l0
+
+    rows = [{"seed": s} for s in (910001, 910000, 910002)]
+    monkeypatch.setattr(validate_l0.train, "load", lambda *args: rows)
+    assert [r["seed"] for r in validate_l0.held(tmp_path, "gap", 2)] == [910000, 910001]
+    with pytest.raises(ValueError, match="910003"):
+        validate_l0.held(tmp_path, "gap", 4)
+    rows.append(rows[0])
+    with pytest.raises(ValueError, match="910001"):
+        validate_l0.held(tmp_path, "gap", 2)
 
 
 def test_general_checkpoint_contract(tmp_path):
@@ -247,7 +294,7 @@ def test_general_checkpoint_contract(tmp_path):
 
     fit = json.loads((CODE / "general/k0n0_60_0.42.json").read_text())
     state = Network().state_dict()
-    data = dict(net=state, stencils=fit, args=dict(no_vanish=True))
+    data = {"net": state, "stencils": fit, "args": {"no_vanish": True}}
     path = tmp_path / "last.pt"
     torch.save(data, path)
     net = Closure.from_pretrained("general", path)
@@ -287,8 +334,8 @@ def test_paper_profile_matches_legacy_cpml():
 
 
 def test_paper_schedule_rejects_relabelled_or_unfitted_stencils():
-    from engine import schedule
     import numpy as np
+    from engine import schedule
 
     row = json.loads((CODE / "k0n0_coarse_sin.json").read_text())["60"]
     for dx, candidate in ((20, row), (60, dict(row, dt=0.4)), (60, dict(row, k0=row["n0"]))):
