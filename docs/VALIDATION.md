@@ -195,6 +195,46 @@ sequence and model tensors, then fails on nonfinite errors or excessive
 engine or preparation differences. See also the [inverse-design
 timing](#general-dielectric-with-l0).
 
+### Independent grating comparison with RCWA
+
+We also ran the original `evaluate.py` using the released weights under
+both engine settings. From `code/general`, keep the fine DATA shards above
+and use separate result files.
+
+```bash
+for engine in reference torchfdtd; do
+  SPLG_ENGINE=$engine python evaluate.py models/L0 DATA CASES "$engine.json" held rcwa
+done
+```
+
+All wave-by-wave held-out metrics and masks were identical between the
+two runs. The paper evaluator uses PyTorch's default convolution settings
+(TF32 enabled here). Its L0 means were 6.19608%, 5.95207% and 13.30110%.
+They agree with the checkpoint's last evaluation at the displayed
+precision. The table above uses the separate TF32-disabled validation.
+
+The [12 grating errors](validation/l0-rcwa-rtx5080.json) were also
+identical between engines. The independent reference uses 121 harmonics
+in [rcwa1d.py](../code/general/rcwa1d.py). These are relative L2 errors
+of **magnitudes** of transmitted electric amplitudes, unlike the
+complex-field error on the random structures. Each 400 fs solve uses a
+900 nm period, a 420 nm wide and 480 nm tall ridge on silica with air
+above, and 15 wavelengths from 1,000 to 1,700 nm. We use s and p at
+normal incidence and at 25° in the substrate at 1,500 nm, keeping the
+transverse wavevector fixed. The norm covers orders −1, 0 and 1 below
+0.97 times the free-space wavenumber and resolved wavelengths.
+
+| Ridge index | Classical 60 nm | L0 60 nm | Fine 20 nm | L0 improves on classical |
+| --- | ---: | ---: | ---: | ---: |
+| 2.00 | 1.22% | 1.46% | 0.74% | 1/4 |
+| 2.40 | 3.41% | 1.99% | 0.76% | 4/4 |
+| 3.48 | 11.00% | 3.99% | 1.91% | 4/4 |
+| All 12 cases | 5.21% | 2.48% | 1.14% | 9/12 |
+
+The fine grid won all 12 comparisons with L0. At index 2.0 the learned
+correction helped only for oblique s polarization. The JSON label
+`yee20` is historical. The 20 nm solve uses the fine-grid stencils.
+
 ## Scattering and mesh refinement
 
 [Raw results](validation/physics.json). Normally incident Ey, 520, 580
