@@ -235,6 +235,53 @@ The fine grid won all 12 comparisons with L0. At index 2.0 the learned
 correction helped only for oblique s polarization. The JSON label
 `yee20` is historical. The 20 nm solve uses the fine-grid stencils.
 
+### Absorbing boundaries after the source is off
+
+The [FP32](validation/l0-absorber-rtx5080.json) and
+[FP64](validation/l0-absorber-fp64-rtx5080.json) runs keep the symmetric
+CPML and the same 1,190 driven steps. We then set the source to zero for
+60,000 more steps. Each entry below is the largest sampled Euclidean
+norm of the six field arrays in the **last 5,000 steps**, divided by the
+largest sampled norm in the driven run. Samples are taken every 20 driven
+and every 100 undriven steps. These ratios are dimensionless. They do not
+measure energy or absorption efficiency.
+
+| Seed | Plain FP32 | Plain FP64 | Classical FP32 | Classical FP64 | L0 FP32 | L0 FP64 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 920000 | 0.037596 | 0.037594 | 0.002387 | 0.002387 | 0.002397 | 0.002397 |
+| 920001 | 0.006013 | 0.006013 | 0.001179 | 0.001179 | 0.001147 | 0.001147 |
+| 910000 | 0.783990 | 0.784050 | 0.029738 | 0.029738 | 0.029704 | 0.029704 |
+| 900000 | 0.032758 | 0.032758 | 0.033970 | 0.033970 | 0.033881 | 0.033881 |
+
+All 144 window peaks and 12 end-of-drive ratios matched between B and C
+in FP32. The largest absolute difference in FP64 was 1.23e−15 or less.
+The plain control uses identity filters and only the classical diagonal
+in the paper solver. It is separate from the native TorchFDTD Yee
+measurements.
+
+**Late growth in the control.** For seed 910000 the plain ratio initially
+fell to 0.02853 and rose to 0.78405 in FP64. In the
+[two additional controls](validation/l0-controls-fp64-rtx5080.json),
+retaining the classical off-diagonal couplings with identity filters
+gave 0.79785. Enabling the nonlocal filters on the diagonal alone gave
+0.02973. In this geometry the late growth tracks the filter choice even
+when we remove the learned correction and change precision. These runs
+cannot establish stability for other structures or longer durations.
+
+Run from `code/general`. The default FP32 and FP64 cases take about
+734,000 steps per engine and precision including the drive.
+
+```bash
+for engine in reference torchfdtd; do
+  export SPLG_ENGINE=$engine
+  python test_absorber.py models/L0 --output "decay-$engine.json"
+  python test_absorber.py models/L0 --dtype float64 --seeds 910000 920000 920001 900000 \
+    --output "decay64-$engine.json"
+  python test_absorber.py models/L0 --dtype float64 --seeds 910000 \
+    --models identity_octants corrected_diagonal --output "controls-$engine.json"
+done
+```
+
 ## Scattering and mesh refinement
 
 [Raw results](validation/physics.json). Normally incident Ey, 520, 580
