@@ -15,7 +15,7 @@ def __getattr__(name):
                 raise
             raise ImportError(
                 "Install TorchFDTD with the experimental hodge module. "
-                "See docs/MIGRATION.md for the paired branches."
+                "See docs/MIGRATION.md for a compatible TorchFDTD checkout."
             ) from error
         return Closure
     raise AttributeError(name)

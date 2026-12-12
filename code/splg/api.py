@@ -139,10 +139,12 @@ class Closure(nn.Module):
         if self.net is not None and volume.is_cuda:
             with torch.cuda.device(volume.device):
                 t = self.net(volume, dielectric.classical(volume, volume.shape[1] // 3 + 1))
+        elif self.net is not None:
+            # On CPU the smoothed gradient can cancel at a symmetric edge.
+            # Form its direction in double, then return to the network dtype.
+            t = self.net(volume, classical(volume.double()).to(volume.dtype))
         else:
             t = classical(volume)
-            if self.net is not None:
-                t = self.net(volume, t)
         return Material(Metric(index, t), self.fit)
 
     def _sin(self, rho):

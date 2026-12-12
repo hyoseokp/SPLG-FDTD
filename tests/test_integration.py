@@ -275,6 +275,21 @@ def test_l0_symmetric_lattice(monkeypatch):
     assert relative(got, expected) < 1e-6
 
 
+def test_l0_cpu_symmetric_lattice():
+    """Nearly cancelling normals should not turn into a different material in FP32."""
+    import structures
+
+    sv.install()
+    eps, _, _ = structures.device(900012)
+    net = Closure.from_pretrained("general")
+    with torch.no_grad():
+        single = net(eps[None]).metric.octants
+        double = net.double()(eps[None].double()).metric.octants
+    assert single.dtype == torch.float32
+    assert relative(single.double(), double) < 2e-6
+    assert (single.double() - double).abs().max() < 5e-5
+
+
 def test_l0_requires_complete_held_set(monkeypatch, tmp_path):
     import validate_l0
 

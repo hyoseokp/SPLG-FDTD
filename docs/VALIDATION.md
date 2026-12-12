@@ -47,7 +47,7 @@ and [SiN](../code/_closure_sin) checkpoints.
 | Classical octants, torch vs original preparation kernel | 1.78e−7 | 3.58e−16 |
 | Profiled Bloch field, identical octants, lateral damping | 0 | 1.88e−16 |
 | Same Bloch solve, adjoint with respect to octants | 0 | 3.29e−16 |
-| L0 octants, CPU PyTorch vs CUDA | 3.81e−7 | 5.15e−16 |
+| L0 octants, CPU PyTorch vs CUDA | 3.80e−7 | 5.15e−16 |
 | L0 octants, paper preparation vs public package | 0 | 0 |
 | L0, paper solver vs public HodgeSimulation, 24 fs | 5.48e−8 | 1.43e−14 |
 | Same L0 run, voxel permittivity gradient | 3.64e−7 | 1.49e−15 |
@@ -82,8 +82,16 @@ averaging and the grouped 3D convolution gave 0.71726 and 0.72820 for
 the inverse permittivity. Both gave 0.73914 in FP64 and agreed within
 1e−14 at that edge. The L0 CUDA package now shares the grouped convolution
 and fused octant calculation used in training. It reuses one smoothed
-volume for both quadratures. Use FP64 to check near-symmetric structures.
-A match to the paper's FP32 discretization does not bound physical error.
+volume for both quadratures. A match to the paper's FP32 discretization
+does not bound physical error.
+
+CPU L0 now forms the classical input in FP64 and casts the octants to
+the requested network precision. On the complete 900012 geometry this
+reduced the relative L2 difference between the CPU FP32 and FP64 learned
+tensors from 3.67e−4 to 2.72e−7. The largest absolute component difference
+fell from 0.0538 to 2.60e−6 or less. This costs temporary CPU memory.
+CUDA uses the original training precision. For a CPU vs CUDA comparison
+of this lattice, use FP64. The relative difference was 1.38e−13.
 
 The uniform SiN comparison uses the [migration example](MIGRATION.md)
 and its coherent power objective. Fields were identical through graph
