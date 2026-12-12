@@ -78,7 +78,9 @@ def scattering(dtype, refine):
     t = classical(eps)
 
     def read(k):
-        grid = HodgeGrid((n, n, nz), dx, 700 * refine, ks, k, WAVELENGTHS, pml=12 * refine)
+        grid = HodgeGrid(
+            (n, n, nz), dx, 700 * refine, ks, k, WAVELENGTHS, pml=12 * refine, pml_profile="symmetric"
+        )
         return compare(grid, t)
 
     r, err_r = read(kr)
@@ -125,7 +127,8 @@ def sin_multilayer(dtype):
     spec = cm.grid_spec(60)
     n, nz = spec["nx"], spec["nz"]
     grid = HodgeGrid(
-        (n, n, nz), DX, 960, spec["k_src"], spec["k_mon"], WAVELENGTHS, spec["pml"], SIN.courant, SIN
+        (n, n, nz), DX, 960, spec["k_src"], spec["k_mon"], WAVELENGTHS,
+        spec["pml"], SIN.courant, SIN, pml_profile="symmetric",
     )
     rho = torch.zeros(2, 48, n * 3, n * 3, device="cuda", dtype=dtype)
     rho[1, :12] = rho[1, 24:36] = 1

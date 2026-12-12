@@ -29,8 +29,8 @@ class Material:
         t = self.metric.octants
         return (t.shape[-1], t.shape[-2], t.shape[1] - 1)
 
-    def grid(self, steps, wavelengths, *, source_z=None, monitor_z=None, pml=8):
-        """Paper grid, wavelengths in micrometres. SiN includes silica and air padding."""
+    def grid(self, steps, wavelengths, *, source_z=None, monitor_z=None, pml=8, pml_profile="symmetric"):
+        """Paper grid in µm. Use pml_profile="default" for TorchFDTD's project grading."""
         nx, ny, nz = self.shape
         if self.poles is not None and any(not 0.400 <= v <= 0.700 for v in wavelengths):
             raise ValueError("SiN pole fit requires vacuum wavelengths of 400 to 700 nm")
@@ -45,6 +45,7 @@ class Material:
             pml,
             self.fit.courant,
             self.fit,
+            pml_profile=pml_profile,
         )
 
 

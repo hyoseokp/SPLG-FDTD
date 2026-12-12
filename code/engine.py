@@ -84,6 +84,7 @@ def schedule(dx, fit, device, dtype, waveform, *, tapered=False, n_lat=None):
         spec["pml"],
         dt,
         pair,
+        pml_profile="symmetric",
     )
     times = (np.arange(steps) + 1) * dt_s
     phase = 2 * np.pi * cm.frequencies_hz()[None, :] * times[:, None]

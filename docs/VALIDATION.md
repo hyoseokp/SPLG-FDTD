@@ -18,7 +18,11 @@ python code/validate_yee_adjoint.py --output adjoint-yee.json
 
 Baselines are the released TorchFDTD Yee implementation at b0a6ae3
 (**A**), the SPLG CUDA solver at 6a75cfc (**B**), and TorchFDTD Hodge
-at a1b34fc (**C**). The native kernels from A are unmodified in C.
+at a1b34fc (**C**) for the original measurements. The native kernels
+from A are unmodified in C. From c101164, SPLG explicitly requests the
+paper's symmetric CPML profile. This preserves the boundary tables at
+10, 20 and 60 nm after the tensor default changed. The Yee adjoint
+control uses the project profile for all three engines.
 The CUDA reproduction uses a GeForce RTX 5080, Windows, Python 3.11,
 PyTorch 2.11.0+cu128, CUDA 12.8 and CuPy 13.6. One GPU was available.
 The [method and calibration](https://github.com/hyoseokp/TorchFDTD/blob/codex/nonlocal-hodge/docs/HODGE.md)

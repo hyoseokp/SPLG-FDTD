@@ -10,6 +10,7 @@ model weights and stencil calibration with the experiment.
 Start in a clean environment with a compatible PyTorch build. Install
 the two checkouts side by side. The first command selects the implementation
 in [TorchFDTD PR #4](https://github.com/hyoseokp/TorchFDTD/pull/4).
+Use the branch at c101164 or later to select the paper CPML profile.
 The 1.5.0 and 1.6.0 tags predate this module.
 
 ```bash
@@ -135,7 +136,13 @@ Volumes use (batch,z,y,x), with each spatial count divisible by three.
 Grid shape is (nx,ny,nz). All public lengths are in µm. The classical and
 general models include the **whole** periodic-xy device box. Use
 `material.grid(steps, wavelengths, source_z=..., monitor_z=..., pml=...)`
-to choose the two interior node indices. The SiN model uses its own
+to choose the two interior node indices. SPLG's `material.grid` and
+study scripts select `pml_profile="symmetric"` to reproduce the paper.
+Pass `pml_profile="default"` to `material.grid` to use the grading of
+a default TorchFDTD project face. A direct `HodgeGrid` uses the latter
+unless you specify a profile. Both use the shared CPML implementation.
+
+The SiN model uses its own
 dispersion fit and two lossless Lorentz poles for 400–700 nm. General
 dielectrics use the dimensionless band λ₀/h ≥ max(410/60,3.5 n) and
 1 ≤ n ≤ 3.5. The DFT is complex (batch,frequency,2,ny,nx) on Ex and Ey

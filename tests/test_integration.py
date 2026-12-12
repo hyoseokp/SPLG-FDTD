@@ -261,6 +261,31 @@ def test_general_checkpoint_contract(tmp_path):
         Closure.from_pretrained("general", path)
 
 
+def test_paper_profile_matches_legacy_cpml():
+    import numpy as np
+    import yee3d_torch as yt
+    from engine import schedule
+
+    sv.install(360, 24, 480, [530, 650, 760])
+    material = Closure()(torch.full((1, 126, 24, 24), 2.0, dtype=torch.double))
+    grid = material.grid(32, (0.53, 0.65, 0.76))
+    project_grid = material.grid(32, grid.wavelengths, pml_profile="default")
+    assert grid.pml_profile == "symmetric"
+    assert not torch.equal(grid.cpml("cpu", torch.double)[0], project_grid.cpml("cpu", torch.double)[0])
+    for dx in (10, 20, 60):
+        if dx == 60:
+            fit = json.loads((CODE / "general/k0n0_60_0.42.json").read_text())
+        else:
+            fit = json.loads((CODE / "k0n0_fine_sin.json").read_text())[str(dx)]
+        legacy = yt.Simulation(yt.Grid(dx, fit["dt"]), "cpu", torch.double)
+        paper = schedule(dx, fit, "cpu", torch.double, np.zeros_like)
+        for got, want in zip(paper.cpml, legacy.cpml):
+            torch.testing.assert_close(got.ravel(), want.ravel(), rtol=0, atol=1e-15)
+        if dx == 60:
+            for got, want in zip(grid.cpml("cpu", torch.double), legacy.cpml):
+                torch.testing.assert_close(got.ravel(), want.ravel(), rtol=0, atol=1e-15)
+
+
 def test_paper_schedule_rejects_relabelled_or_unfitted_stencils():
     from engine import schedule
     import numpy as np
