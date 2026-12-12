@@ -267,6 +267,26 @@ also checks the saved physical settings and seed lists. Old shards may
 lack some metadata. For these, verify the schedule manually. The
 per-wavelength test expects dispersion-corrected fine references.
 
+To compare both engines, run the evaluation steps once per engine
+against the same fine references. From `code/general` in the same shell
+with the spectrum and period above, run the following.
+
+```bash
+for engine in reference torchfdtd; do
+  SPLG_ENGINE=$engine python ../train_sin.py ../HELD "sin-$engine" --val 48 --eval-only ../_closure_sin/closure.pt
+  SPLG_ENGINE=$engine python sin_per_wavelength.py models/L0 ../HELD "waves-$engine.json" 48 2 --batch-wavelengths 2
+done
+python compare_sin_transfer.py --reference waves-reference.json sin-reference \
+  --torchfdtd waves-torchfdtd.json sin-torchfdtd --output transfer.json
+```
+
+The last command uses NumPy. It checks the checkpoint hashes, sequence
+of seeds, wavelengths, stack types, common fine-grid scores and differences
+between engines. The default expects all 48 seeds. For partial data supply
+the exact list, for example `--seeds 240 250 260`. The comparator needs the
+metadata written by this version of both evaluation scripts. The supplied
+weights and all `eval_raw.npz` array names are unchanged.
+
 ## Fitting a different band
 
 From the repository root:

@@ -476,6 +476,46 @@ def test_sin_rejects_another_fifty_wavelength_grid(tmp_path, general):
     assert not output.exists()
 
 
+def test_compare_sin_transfer_alignment(tmp_path):
+    """Exercise result alignment without a solver or a substitute model."""
+    import compare_sin_transfer as check
+    import numpy as np
+
+    wave = tmp_path / "transfer.json"
+    common = {
+        "lambdas": np.loadtxt(CODE / "lambdas50.txt", delimiter=",").tolist(),
+        "seed": [240, 250],
+        "truth": "richardson",
+    }
+    hashes = {"L0": "general-hash", "SiN": "sin-hash"}
+    blank = np.zeros((2, 50))
+    general = {
+        **common,
+        "model_sha256": hashes["L0"],
+        "stack": ["1x3840", "mixed"],
+        "valid": [False] * 8 + [True] * 42,
+        "classical": blank.tolist(),
+        "learned": blank.tolist(),
+        "yee20": blank.tolist(),
+    }
+    wave.write_text(json.dumps(general))
+    (tmp_path / "eval.json").write_text(json.dumps({**common, "model_sha256": hashes["SiN"]}))
+    np.savez(
+        tmp_path / "eval_raw.npz",
+        families=["1x3840-asym", "mixed-d4"],
+        classical_60nm=blank,
+        learned=blank,
+        yee20=blank,
+    )
+    values, valid, _, _ = check.read_pair(wave, tmp_path, common["seed"], hashes)
+    values[1, 0, :8] = 1.0
+    assert check.summarize(values, common["seed"], valid)["mean_error"]["L0"] == 0
+    with pytest.raises(ValueError, match="seed order"):
+        check.read_pair(wave, tmp_path, [250, 240], hashes)
+    with pytest.raises(ValueError, match="checkpoint"):
+        check.read_pair(wave, tmp_path, common["seed"], {**hashes, "SiN": "different"})
+
+
 def test_sin_spectrum_with_general_checkpoint():
     """The 50 separate SiN runs use the original source, phasing and end profiles."""
     import common as cm

@@ -12,6 +12,7 @@ usage: python sin_per_wavelength.py MODEL_DIR DATA_SIN OUT.json [STACKS CHECK] [
 Use models/L0 for the published general dielectric network. SPLG_ENGINE selects both grid solvers.
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -70,6 +71,7 @@ EPS = torch.tensor(index ** 2, dtype=torch.float32, device="cuda")
 net, st = cl.load_net(model)
 if net is None:
     parser.error("Pass a network directory such as models/L0")
+model_sha256 = hashlib.sha256((Path(model) / "last.pt").read_bytes()).hexdigest()
 
 
 def volume(rho, f):
@@ -134,7 +136,8 @@ with torch.no_grad():
         R["yee20"].append(mt.rel_error(o20[i:i + 1].cuda(), t, mask)[0].cpu().numpy())
         if j % 8 == 7 or j < 2 or j == len(va) - 1:
             print(j + 1, {k: round(float(np.mean(v)), 4) for k, v in R.items()}, f"{time.time() - t0:.0f} s", flush=True)
-    out = dict(model=model, lambdas=LAM.tolist(), valid=valid.tolist(), seed=seed[va].tolist(),
+    out = dict(model=model, model_sha256=model_sha256, truth="richardson", lambdas=LAM.tolist(),
+               valid=valid.tolist(), seed=seed[va].tolist(),
                stack=[meta[int(i)].get("stack", "?") for i in va],
                **{k: np.array(v).tolist() for k, v in R.items()})
     save(out)

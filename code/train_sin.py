@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import time
@@ -303,7 +304,7 @@ if __name__ == "__main__":
         json.dump(dict(vars(a), lambdas=list(cm.LAMBDAS_NM), world=world), open(out / "args.json", "w"), indent=1)
         log = open(out / "train_log.jsonl", "a")
     if a.eval_only:
-        net.load_state_dict(torch.load(a.eval_only, map_location=dev))
+        net.load_state_dict(torch.load(a.eval_only, map_location=dev, weights_only=True))
     else:
         opt = torch.optim.Adam(params, lr=a.lr)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.iters, eta_min=a.lr * 0.05)
@@ -355,8 +356,10 @@ if __name__ == "__main__":
         dist.destroy_process_group()
     if not main or a.no_eval:
         raise SystemExit(0)
+    checkpoint = Path(a.eval_only) if a.eval_only else out / "closure.pt"
     if not a.eval_only:
-        net.load_state_dict(torch.load(out / "closure.pt", map_location=dev))
+        net.load_state_dict(torch.load(checkpoint, map_location=dev, weights_only=True))
+    model_sha256 = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
     res = evaluate(co, net, rho[va], truth[va], mask, 2, dev)
     m = torch.as_tensor(mask)
     res["yee20"] = mt.rel_error(o20[va], truth[va], m).numpy()
@@ -368,8 +371,9 @@ if __name__ == "__main__":
                        for gk, gv in groups.items()})
             for k, v in res.items()}
     eqv = equivariance(co, net, rho[va[:8]], mask, dev)
-    json.dump(dict(lambdas=list(cm.LAMBDAS_NM), n_val=len(va), summary=summ, equivariance=eqv), open(out / "eval.json", "w"),
-              indent=1)
+    report = dict(lambdas=list(cm.LAMBDAS_NM), n_val=len(va), seed=seed[va.numpy()].tolist(),
+                  truth=a.truth, model_sha256=model_sha256, summary=summ, equivariance=eqv)
+    (out / "eval.json").write_text(json.dumps(report, indent=1, allow_nan=False) + "\n", encoding="utf8")
     np.savez(out / "eval_raw.npz", **res, families=np.array(groups["family"]))
     for k, v in summ.items():
         print(f"{k:>16}: mean {v['mean']:.4f}  p90 {v['p90']:.4f}  {v['per_stack']}")

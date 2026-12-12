@@ -25,10 +25,10 @@ paper's symmetric CPML profile. This preserves the boundary tables at
 control uses the project profile for all three engines. The merged
 [TorchFDTD 209d922](https://github.com/hyoseokp/TorchFDTD/commit/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59)
 has the same tree as the tested combination of c101164 and 397b9a2.
-That tree passed 441 selected upstream tests and all 33 SPLG tests.
+That tree passed 441 selected upstream tests and all 34 SPLG tests.
 The [merged upstream CI run](https://github.com/hyoseokp/TorchFDTD/actions/runs/48987616106)
 passed 2,889 Python tests and 59 UI tests. In the CPU-only environment,
-19 SPLG tests passed and 14 tests that require CUDA were skipped.
+20 SPLG tests passed and 14 tests that require CUDA were skipped.
 The 18 Yee control rows reproduced the original losses and derivative
 comparisons.
 The CUDA reproduction uses a GeForce RTX 5080, Windows, Python 3.11,
