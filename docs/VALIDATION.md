@@ -1,0 +1,286 @@
+# Validation of the TorchFDTD material interface
+
+The tests answer two different questions. Do the same discrete equations
+produce the same field and gradient when the engine changes? How accurate
+are those equations for a physical experiment? A small answer to the first
+question does not imply a small error in the second.
+
+## Reproduce
+
+Follow [the paired install](MIGRATION.md). From the SPLG checkout:
+
+```bash
+python -m pytest -q -s tests
+python code/validate_physics.py --output physics.json
+python code/benchmark_engines.py --output matched.json
+```
+
+Baselines are the released TorchFDTD Yee implementation at b0a6ae3
+(**A**), the SPLG CUDA solver at 6a75cfc (**B**), and TorchFDTD Hodge
+at a1b34fc (**C**). The native kernels from A are unmodified in C.
+The CUDA reproduction uses a GeForce RTX 5080, Windows, Python 3.11,
+PyTorch 2.11.0+cu128, CUDA 12.8 and CuPy 13.6. One GPU was available.
+The [method and calibration](https://github.com/hyoseokp/TorchFDTD/blob/codex/nonlocal-hodge/docs/HODGE.md)
+follow [Park & Park, Methods and Supplementary Notes 1–5](https://arxiv.org/pdf/2612.15160v2).
+
+## Same operator
+
+Errors are relative L2 unless specified. Zero means the norm of the
+difference was zero in this run. FP32 and FP64 have separate tolerances.
+The general network weights were unavailable. All end-to-end learned
+comparisons use the published SiN checkpoint.
+
+| Experiment | FP32 | FP64 |
+| --- | ---: | ---: |
+| Native Yee A vs identity control C, worst of the two matched forward cases | 4.27e−7 | 5.53e−16 |
+| B vs C, raw field on each matched Yee and Hodge run | 0 | 0 |
+| Classical octants, torch vs original preparation kernel | 1.78e−7 | 3.58e−16 |
+| Profiled Bloch field, identical octants, lateral damping | 0 | 1.88e−16 |
+| Same Bloch solve, adjoint with respect to octants | 0 | 3.29e−16 |
+| Published SiN, independent schedule and material assembly, 20 fs | 0 | 1.06e−14 |
+| Same SiN run, density gradient | 1.71e−8 | 1.27e−14 |
+| Classical quadrants, 3D octants and TiO₂ training calls, orders and coefficient gradients | 0 | not run |
+
+A stores interleaved components and updates E with inverse permittivity.
+B and C factor it into two square roots on a staggered SoA grid.
+The difference from A is consistent with rounding in these products
+and field/monitor updates. The independent tests also include different
+summation order in material preparation and construction of the complex
+DFT weights. Reusing fully prepared tensors isolates the field loop.
+
+The TorchFDTD tests additionally check the 25 taps at boundaries, phase
+speeds, positivity, staggered energy, flux divergence, reciprocal pair
+assembly, directional derivatives, coupled pole spectrum, CPML, replay
+and segmented gradients. The [long run and kernel report](https://github.com/hyoseokp/TorchFDTD/blob/codex/nonlocal-hodge/docs/validation/hodge-rtx5080.json)
+samples an undriven random positive medium every 100 steps for 60,000
+steps. The maximum norm relative to the starting field was 1.14005 in
+FP32 and 1.13769 in FP64. This test bounds observed growth. Energy
+conservation is tested separately with the staggered quadratic invariant.
+
+## Scattering and mesh refinement
+
+[Raw results](validation/physics.json). Normally incident Ey, 520, 580
+and 650 nm, 0.42 Courant number, periodic x/y and z CPML. The dielectric
+runs use 12×12×72 cells, 700 steps and 12 absorbing layers per face,
+then twice each count at 30 nm to preserve physical sizes and time.
+A vacuum run defines the incident field. The script removes propagation
+phase in the monitor buffers before comparing complex amplitudes.
+
+| Quantity | 60 nm FP32 | 60 nm FP64 | 30 nm FP32 | 30 nm FP64 |
+| --- | ---: | ---: | ---: | ---: |
+| Fresnel max absolute r error, air to n=1.45 | 0.04928 | 0.04928 | 0.01138 | 0.01138 |
+| Fresnel max absolute t error | 0.02452 | 0.02452 | 0.01770 | 0.01770 |
+| Max power imbalance | 0.03074 | 0.03074 | 0.01156 | 0.01156 |
+| Three-layer TMM max absolute r error | 0.16390 | 0.16390 | 0.04106 | 0.04106 |
+| Three-layer TMM relative t error | 0.09620 | 0.09620 | 0.03000 | 0.03000 |
+| Grating RCWA propagating-order error | 0.05285 | 0.05285 | 0.01706 | 0.01706 |
+
+The stack is 180/240/180 nm with indices 1.45/2/1.45 in air.
+The grating has 720 nm period, 360 nm ridge width, 240 nm height and
+index 1.7. The independent TE RCWA calculation uses M=40 and checks
+power balance before comparing the −1, 0 and +1 orders.
+B and C agreed on each reflection and transmission plane.
+
+For SiN the classical material uses a two-pole discrete fit and symmetric
+M. Two SiN/silica periods with 240 nm layers and 600 nm silica cladding
+were measured against Sellmeier TMM. The 60 nm relative complex
+transmission errors were 0.0699906 and 0.0699914 in FP32 and FP64.
+The two engines agreed on those fields. The coupled CFL check for
+these poles is a numerical estimate. Recheck every new material.
+
+## Matched field loops
+
+[Raw medians, samples, setup, warm-up and capture](validation/matched-rtx5080.json).
+Each row uses one case, one polarization, the same Gaussian-windowed
+Ex injection, 60 nm cubic cells, cΔt/h=0.42, periodic x/y, PEC z,
+no poles, all monitor pixels and both tangential E components at every
+step, at 520, 580 and 650 nm. The pulse is read before the end reflections
+return. A uses native fused updates with a separate matched plane source
+and raw DFT. B and C fuse these into their electric update. These are
+field-loop timings with equivalent observations, excluding UI, reference
+normalization, result packaging, mesh construction and host transfers.
+
+The homogeneous n=1.5 run uses 96³ cells and 144 steps (12.104 fs).
+The second run uses 96×96×144 cells, a 360 nm n=1.5 film in air and
+220 steps (18.493 fs). All implementations share the same tangential
+interface averages. B/C Yee set both filters to identity while retaining
+their multipass kernels. A has no nonlocal metric. Use the original A
+path for standard Yee performance.
+
+CUDA events measure graph replay after an eager warm-up and a checked
+replay. Each sample starts with zero fields. Each row is the median
+of seven samples. MiB is the peak allocated by PyTorch above the
+per-case baseline during replay, including live fields, buffers and
+coefficients. It excludes allocator reserves, CUDA context and driver
+memory. Small differences on a desktop GPU should be treated as run
+variation.
+
+| Domain | Type | Operator | Engine | ms | GCell/s | ns/cell-step | MiB | Logical GB/s |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Bulk | FP32 | Yee | A | 3.857 | 33.027 | 0.0303 | 30.80 | 2774.3 |
+| Bulk | FP32 | Yee | B | 6.515 | 19.554 | 0.0511 | 64.90 | 2581.2 |
+| Bulk | FP32 | Yee | C | 7.582 | 16.804 | 0.0595 | 41.17 | 2218.1 |
+| Bulk | FP32 | Hodge | B | 15.500 | 8.220 | 0.1217 | 64.90 | 1085.0 |
+| Bulk | FP32 | Hodge | C | 17.012 | 7.489 | 0.1335 | 41.17 | 988.5 |
+| Film | FP32 | Yee | A | 8.083 | 36.122 | 0.0277 | 45.99 | 3034.3 |
+| Film | FP32 | Yee | B | 31.217 | 9.353 | 0.1069 | 96.96 | 1234.5 |
+| Film | FP32 | Yee | C | 19.783 | 14.758 | 0.0678 | 61.43 | 1948.1 |
+| Film | FP32 | Hodge | B | 39.796 | 7.337 | 0.1363 | 96.96 | 968.4 |
+| Film | FP32 | Hodge | C | 37.917 | 7.700 | 0.1299 | 61.43 | 1016.4 |
+| Bulk | FP64 | Yee | A | 16.825 | 7.572 | 0.1321 | 61.60 | 1272.1 |
+| Bulk | FP64 | Yee | B | 29.336 | 4.343 | 0.2303 | 129.80 | 1146.5 |
+| Bulk | FP64 | Yee | C | 31.055 | 4.102 | 0.2438 | 82.34 | 1083.1 |
+| Bulk | FP64 | Hodge | B | 97.313 | 1.309 | 0.7638 | 129.80 | 345.6 |
+| Bulk | FP64 | Hodge | C | 94.370 | 1.350 | 0.7407 | 82.34 | 356.4 |
+| Film | FP64 | Yee | A | 47.412 | 6.158 | 0.1624 | 91.97 | 1034.6 |
+| Film | FP64 | Yee | B | 72.691 | 4.016 | 0.2490 | 193.92 | 1060.4 |
+| Film | FP64 | Yee | C | 78.279 | 3.730 | 0.2681 | 122.85 | 984.7 |
+| Film | FP64 | Hodge | B | 215.375 | 1.356 | 0.7377 | 193.92 | 357.9 |
+| Film | FP64 | Hodge | C | 216.119 | 1.351 | 0.7402 | 122.85 | 356.6 |
+
+The logical traffic calculation counts 21 words/cell-step for A and
+33 for B/C, one visit per field, scale and curl per pass. It omits the
+monitor and repeated stencil loads. Caches can make this rate higher
+than the DRAM limit. A separate 256 MiB device copy measured 809.55 GB/s
+counting reads and writes. A no-op CuPy launch took 8.64 µs of host
+enqueue time. **Solver DRAM counters were unavailable**. CUPTI 12.8
+returned `CUPTI_ERROR_HARDWARE_BUSY`. The optional
+[range profiler](../code/profile_bandwidth.py) is experimental and its
+counter readout was not verified on this machine. On a host with available
+performance counters, run it in a separate process:
+
+```bash
+python code/profile_bandwidth.py --library /path/to/libcupti.so --output dram.json
+```
+
+The benchmark uses a fresh CuPy cache and records initialization,
+first eager run, capture, timed GPU and synchronized wall samples
+separately. A lazily compiled kernel can charge its compilation to the
+first eager call. For the first FP32 run, B/C kernel initialization
+took 5.48/3.73 s and their eager runs 25.4/32.9 ms. A took 87.2 ms
+for initialization and 2.62 s for the first eager run. These costs are
+excluded from the steady-state table.
+
+### Accuracy at fixed grid and duration
+
+| Metric | A Yee | B/C identity | B/C Hodge |
+| --- | ---: | ---: | ---: |
+| Mean absolute phase error over 11 cells of n=1.5, rad | 0.44624 | 0.44624 | 0.00917 |
+| Relative complex transmission error vs film TMM | 0.20737 | 0.20737 | 0.02178 |
+
+In the film test C Hodge used 37.92 ms against A's 8.08 ms in FP32.
+For the same Hodge operator, C used 61.43 MiB against B's 96.96 MiB.
+The savings come from storing only active boundary planes and reusing
+curl workspace. Bulk FP32 was slower than B on this run. No uniform
+speed advantage is inferred. These measurements do not estimate the
+cost at a fixed target error over an entire family of structures.
+
+## Inverse-design iteration
+
+A published SiN model maps 18×72×72 design voxels to a 24×24×52
+grid with eight CPML layers per side, two poles and M. Each iteration
+runs 256 steps (21.519 fs) and optimizes the coherent zeroth-order
+Ex signal at the same three wavelengths. Each repeat resets the design
+and Adam state. The same closure, weights, device, precision, active
+region, waveform and DFT are used. There is no corresponding A operator
+with these learned reciprocal couplings.
+
+Times are in ms. CNN is part of material preparation. Forward includes
+material admission in the public row. Backward includes forming the loss
+and propagating to density through the network. Wall includes Adam.
+The medians of the separate CUDA event intervals need not sum to the
+wall median. The first two iterations are recorded separately in JSON.
+The reverse rows use one device segment and graph replay. The checkpoint
+row is eager. Their timing difference includes both storage policy and
+launch overhead.
+
+| Precision | Engine and mode | CNN | Material | Forward | Backward | Adam | Wall | Peak MiB | Gradient vs B |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| FP32 | B reverse | 1.99 | 5.04 | 6.06 | 27.95 | 0.31 | 39.56 | 229.26 | 0 |
+| FP32 | C reverse | 1.80 | 4.56 | 7.30 | 26.42 | 0.06 | 38.64 | 228.94 | 3.28e-09 |
+| FP32 | C public reverse | 1.76 | 4.90 | 31.65 | 27.26 | 0.05 | 63.99 | 228.94 | 3.38e-09 |
+| FP32 | C checkpoint | 2.07 | 5.03 | 70.68 | 249.29 | 0.36 | 325.10 | 221.51 | 6.96e-07 |
+| FP64 | B reverse | 46.89 | 50.13 | 13.68 | 56.13 | 0.09 | 120.20 | 453.70 | 0 |
+| FP64 | C reverse | 46.63 | 49.55 | 14.54 | 55.58 | 0.09 | 119.77 | 453.04 | 6.07e-18 |
+| FP64 | C public reverse | 46.56 | 49.31 | 50.85 | 55.55 | 0.08 | 155.35 | 453.05 | 6.2e-18 |
+| FP64 | C checkpoint | 46.57 | 49.16 | 66.79 | 260.50 | 0.09 | 376.19 | 443.00 | 1.3e-15 |
+
+All C exit tensors matched B. The peak absolute field at the reconstructed
+zero initial condition was 8.96e−7 (FP32) and 1.70e−15 (FP64). Long-running
+or weak-gradient designs should compare the reverse and checkpoint gradients
+on their actual support. Storage is dominated by the network and graph
+buffers in this small example. The checkpoint run even has a slightly
+lower peak here.
+
+## Research script checks
+
+From `code/`, use a fresh output directory per engine. These are bounded
+integration checks and do not reproduce the full training or lens studies.
+
+```bash
+export LH_LAMBDAS_NM=480,540,630
+for mode in reference torchfdtd; do
+  SPLG_ENGINE=$mode LH_PERIOD_NM=600 python gen_data_sin.py "fine-$mode" 2 1 --T-fs 55
+  SPLG_ENGINE=$mode python design_lens_d4.py _closure_sin/closure.pt "lens-$mode" \
+    --H 480 --layers 2 --diam-um 2.4 --margin-um 1.2 --focal-um 1.8 \
+    --T-fs 50 --lam 480,540,630 --steps 2 --trace device --check
+done
+LH_PERIOD_NM=1560 python gen_data_sin.py tinytrain 2 1 --T-fs 65
+for mode in reference torchfdtd; do
+  SPLG_ENGINE=$mode LH_PERIOD_NM=1560 python train_sin.py tinytrain "train-$mode" \
+    --iters 1 --batch 1 --val 1 --width 64 --depth 4 --T-fs 65
+done
+for precision in float32 float64; do
+  LH_PERIOD_NM=960 LH_LAMBDAS_NM=450,540,630 python test_dist.py $precision
+done
+unset LH_LAMBDAS_NM
+cd general
+python test_general.py
+python test_bloch.py
+python test_waveguide.py
+python test_stability.py
+```
+
+* On seed 2, the original and integrated 10 and 20 nm complex order arrays
+  had zero relative difference. A one-step training smoke test on a separate
+  1.56 µm patch gave identical losses (0.17684692) and all saved parameter
+  tensors matched. The same sample was used for training and validation.
+  This is a wiring check only.
+* With the published SiN model, the quarter-lens objective was 0.28981036,
+  then 0.320789 to six decimals for both engines. The second binary
+  objective was 0.437237. Both had a 1.6e−3 maximum relative gradient
+  discrepancy against the full-domain check. This residual is shared
+  with the reference. The two-step experiment does not establish the
+  focusing accuracy of a converged physical device.
+* Over 714 steps with 1, 2, 4 and 8 **logical** strips, fields and all
+  reported single-segment gradients matched the full-domain solve.
+  With 3 device or 4 host-record segments, the maximum reported gradient
+  discrepancy was 1.3e−5 in FP32 and 3.5e−14 in FP64. Multiple physical
+  GPUs and NCCL remain unverified.
+* The profiled tests use the original scripts' historical coefficients
+  where no fit is specified. The independent Bloch supercell comparison
+  was within 6.3e−16. The largest directional derivative discrepancy
+  in the damped Bloch tests was 6.7e−10. The 60 nm oblique slab
+  |t| errors at 20° and n=2 were 0.0119/0.0078 (s/p). At 40° and n=3.48
+  they grew to 0.2045/0.1024. Refining to 20 nm reduced the latter
+  to 0.0322/0.0158. These are diagnostic cases, outside the general
+  accuracy guarantee of any single stencil.
+* In the straight 480×220 nm silicon guide at 1550 nm the mode-solver
+  index was 2.4146. The propagation estimates were 2.3926 at 60 nm
+  and 2.4118 at 20 nm with 480 nm absorbers. The corresponding SiN
+  1000×400 nm values were 1.6406, 1.6400 and 1.6402.
+* One random dielectric case in `test_general.py` gave relative errors
+  of 0.3393, 0.0580 and 0.0145 at 60, 20 and 10 nm against its
+  Richardson reference. The fine-grid errors here are algebraically
+  related by extrapolation. This is a single classical stress case,
+  with no trained general-model result.
+
+## Remaining work
+
+Measure actual DRAM traffic when counters are available. Check the
+strip protocol on multiple physical devices and compare launches
+on other architectures. Validate any new pole fit separately, extend
+the project adapter to more source and boundary families only after
+transpose checks, and run a held-out general checkpoint study once
+trained weights are available. The original narrow stencils are still
+available through the native TorchFDTD solver.

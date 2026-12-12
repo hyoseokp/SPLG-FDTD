@@ -1,0 +1,173 @@
+# Using SPLG materials with TorchFDTD
+
+This branch separates the learned material from the Maxwell calculation.
+The Python integration is experimental. Compare a new problem against a
+finer mesh, check reversal error on the design support, and keep the exact
+model weights and stencil calibration with the experiment.
+
+## Install the pair
+
+Start in a clean environment with a compatible PyTorch build. Install
+the two checkouts side by side. The first command selects the implementation
+in [TorchFDTD PR #4](https://github.com/hyoseokp/TorchFDTD/pull/4).
+TorchFDTD 1.5.0 on PyPI does not expose this module.
+
+```bash
+git clone -b codex/nonlocal-hodge https://github.com/hyoseokp/TorchFDTD
+git clone -b codex/torchfdtd-engine https://github.com/hyoseokp/SPLG-FDTD
+cd SPLG-FDTD
+python -m pip install -e ../TorchFDTD
+python -m pip install -e ".[test]"
+python examples/metric.py
+```
+
+The classical example uses CPU PyTorch. For the learned closures and
+the research scripts, install CUDA PyTorch first. With a CUDA 12 setup:
+
+```bash
+python -m pip install -e "../TorchFDTD[cuda-kernels]" -e ".[cuda,test]"
+python examples/metric.py --sin
+python -m pytest -q -s tests
+```
+
+The distributions are `torchfdtd` and `splg-fdtd`. The Python imports are
+`torchfdtd` and `splg`. Matplotlib is needed for figure scripts. All
+launches here use FP32 or FP64. Mixed precision is outside the tested path.
+
+## A differentiable SiN calculation
+
+```python
+import torch
+from splg import Closure
+from torchfdtd.hodge import HodgeSimulation, CUDAOptions
+
+net = Closure.from_pretrained("sin").cuda()
+rho = torch.full((1, 18, 24, 24), 0.4, device="cuda", requires_grad=True)
+material = net(rho)
+grid = material.grid(256, (0.52, 0.58, 0.65))
+t = torch.arange(grid.steps, device=rho.device, dtype=rho.dtype) - 32
+wave = torch.cos(2 * torch.pi * grid.courant * grid.dx * t / 0.58) * torch.exp(-(t / 10)**2)
+sim = HodgeSimulation(grid, wave, engine="cuda", chunk=12)
+field = sim.run(metric=material.metric, poles=material.poles)
+power = field[:, :, 0].mean((-2, -1)).abs().square().mean()
+gradient, = torch.autograd.grad(power, rho)
+```
+
+The observable here is the coherent exit-plane signal. For transmission
+or efficiency use an incident-only calculation and the correct impedance,
+aperture and order normalization. Every design update should rebuild
+`material` from the new volume. The public simulation checks its band,
+metric and pole stability again. A warning about the coupled Lanczos
+estimate means that a sufficient analytic bound was inconclusive.
+
+For this **specific 360 nm stack** and padding, replace the run above by
+
+```python
+options = CUDAOptions(reverse=(11, 41), trace="device", graph=True, active=(14, 28))
+field = sim.run(metric=material.metric, poles=material.poles, cuda=options)
+```
+
+This reconstructs an interior, recording three planes per face. Optimize
+only octants on nodes 12 through 41 in this example. W must vanish outside
+12 through 40. Include every plane affected by smoothing and by the
+network. The lower active node must have zero off-diagonal coupling if it
+has a half-edge below the active interval. Leave a two-plane margin around
+nonzero W for the coupling stencil. Use the default checkpoint path for
+full-domain gradients. Recompute a fresh forward for each backward.
+Use `trace="cpu"` or multiple segments without graph replay to reduce
+device record storage. Inspect [the engine notes](https://github.com/hyoseokp/TorchFDTD/blob/codex/nonlocal-hodge/docs/HODGE.md)
+for units, memory formulas, CFL checks and unsupported combinations.
+
+## Input conventions
+
+| Entry point | Input and weights | Geometry |
+| --- | --- | --- |
+| `Closure()` | Relative permittivity, no learned parameters | Entire 20 nm voxel volume, including padding. Three voxels along each axis form a 60 nm cell. |
+| `Closure.from_pretrained("general", path="run/last.pt")` | A trained general checkpoint containing `net`, `args` and `stencils` | Same as classical. Use the supplied general 0.42 pair and a standard network. |
+| `Closure.from_pretrained("sin")` | The bundled `code/_closure_sin/closure.pt`. Input is a SiN fraction from zero to one in silica. | Supply the stack alone. The wrapper adds 18 coarse planes of silica below, 10 of silica above and 18 of air. |
+
+Volumes use (batch,z,y,x), with each spatial count divisible by three.
+Grid shape is (nx,ny,nz). All public lengths are in µm. The classical and
+general models include the **whole** periodic-xy device box. Use
+`material.grid(steps, wavelengths, source_z=..., monitor_z=..., pml=...)`
+to choose the two interior node indices. The SiN model uses its own
+dispersion fit and two lossless Lorentz poles for 400–700 nm. General
+dielectrics use the dimensionless band λ₀/h ≥ max(410/60,3.5 n) and
+1 ≤ n ≤ 3.5. The DFT is complex (batch,frequency,2,ny,nx) on Ex and Ey
+edges, with a positive exponential and time integration in fs.
+
+The repository contains **no trained general checkpoint**. A missing path
+raises an error. The loader will not silently instantiate an untrained
+model. The packaged pretrained networks are frozen by default. Gradients
+still propagate to the input density. For training use the study scripts
+or explicitly make the network parameters trainable. The original general
+training loader supports additional ablations.
+
+## Moving an existing experiment
+
+| Earlier call | Current route |
+| --- | --- |
+| `cuda_yee.CudaYee`, `run_planes`, `run_edges` | In paper scripts use `from engine import cu`. New programs should prefer `HodgeSimulation.run`. |
+| `general.solver.Solver` | Same constructor. Propagation, source profiles, Bloch rotation, transverse damping and adjoint come from `torchfdtd.hodge.profiles.ProfiledCUDA`. |
+| `prep_cuda`, `general/closure.py`, SiN training class | Existing script imports are retained. Shared model and preparation code ships inside `splg`. |
+| `train_sin.py`, `train_tio2.py`, `train3d.py`, `train_closure.py` | Original CLIs. They use the selected engine for field solves and adjoints. Earlier nondispersive scripts retain their original grid adapter and independent power-iteration checks. |
+| `gen_data_sin.py`, `general/gen_data.py` | Fine-grid reference solves use the selected engine. Use a fresh output directory per engine to avoid reusing a shard. |
+| `design_lens_d4.py` and its distributed version | SPLG handles the lens, symmetry weights and objective. The engine supplies mirror ghosts, time steps and transposes. |
+| `dist_yee.py` | The integrated path delegates strip stepping to TorchFDTD. The distributed training layout and density exchange remain study-specific. |
+
+The legacy scripts retain their nm/fs arguments and global geometry.
+Set the engine **before importing them**, in a separate process for each
+experiment. Their low-level arrays preserve the paper's waveform, taper,
+time rounding, plane order and normalization. These functions assume the
+caller is reproducing the specified material and calibration. The general
+study masks unresolved wavelengths per device as before. Explicitly pass
+the general fit in dielectric studies. A 60 nm call without stencils
+preserves the historical SiN selection with a warning.
+
+```bash
+cd code/general
+SPLG_ENGINE=torchfdtd python test_general.py
+SPLG_ENGINE=reference python test_general.py
+```
+
+For PowerShell set `$env:SPLG_ENGINE = "reference"` before the command
+and `Remove-Item Env:SPLG_ENGINE` to restore the default. A missing
+engine or unrecognized option raises an error. The installed `splg`
+material API always targets TorchFDTD. The selector belongs to the paper
+scripts only.
+
+The frozen time steppers `code/cuda_yee.py`, `code/yee3d_torch.py` and
+`code/general/reference_solver.py` are retained from 6a75cfc. Historical
+kernel-specific tests, time-domain figure extraction and some specialized
+fine-grid verification paths still use these directly. In particular,
+the original TiO₂ 20 nm fit does not pass the new conservative
+nondispersive bound. The TiO₂ data generator remains a reference experiment.
+Do not use the 60 nm SiN checkpoint for a different material or voxel size.
+
+## Fitting a different band
+
+From the repository root:
+
+```bash
+python code/general/refit.py --dx-nm 50 --minimum-nm 450 --courant 0.40 \
+  --indices 1 1.444 2 2.5 --min-ppw 4 --output fit50.json
+```
+
+```python
+import json
+from pathlib import Path
+from torchfdtd.hodge import Fit, HodgeGrid
+
+fit = Fit(**json.loads(Path("fit50.json").read_text())["calibration"])
+fit.validate(0.05, 0.40, (0.51, 0.65), 2.5)
+g = HodgeGrid((32, 32, 64), 0.05, 300, 12, 50, (0.51, 0.65),
+              pml=8, courant=fit.courant, fit=fit)
+```
+
+Keep the calibration with the coefficients. Fitting uses a sequential
+linear program, then checks positive symbols and a whole-zone CFL bound.
+The sampled phase errors are diagnostic. The 50 nm example is valid at
+n = 2.5 from **500 nm** upwards because the in-medium resolution rule
+is tighter than the 450 nm free-space cutoff. This refits only the
+dielectric stencil pair. It does not recalibrate a network or pole model.
+See [validation and timing](VALIDATION.md) for test conditions and results.

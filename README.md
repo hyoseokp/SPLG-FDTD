@@ -4,6 +4,23 @@
 
 Code for **"Structure-preserving learned Maxwell solvers for three-dimensional inverse design"** by H. Park and Y. Park. The paper with its Supplementary Information is on arXiv ([2612.15160](https://arxiv.org/abs/2612.15160)).
 
+## Experimental TorchFDTD integration
+
+The default training and D4 lens workflows now use TorchFDTD for the
+Maxwell steps and discrete adjoint. The Python package `splg` builds
+the material. A classical closure needs no checkpoint. The trained SiN
+model is bundled. A general model requires your own trained `last.pt`.
+The original solvers are retained for comparison.
+
+* [Install the two branches and migrate a study](docs/MIGRATION.md)
+* [Run an end-to-end density gradient](examples/metric.py)
+* [Check numerical parity, convergence and matched GPU costs](docs/VALIDATION.md)
+
+## Results from the paper
+
+The numbers below describe the published experiments. The paired-engine
+measurements are reported separately in the validation guide.
+
 SPLG-FDTD is a full-wave FDTD solver on a coarse 60 nm grid. On a Yee grid the discrete curl is exact at any spacing, and the entire spatial discretization error arises in the metric (Hodge) operators. SPLG-FDTD keeps the curl and lets a convolutional network correct the electric metric through Cholesky factors. In lossless, nondispersive media the discrete Gauss laws, energy conservation, time reversibility, stability at a fixed time step and an exact discrete adjoint therefore hold for every output of the network.
 
 The network is trained on random dielectric structures with refractive indices up to 3.0. Mean error of the transmitted diffraction orders:
@@ -87,7 +104,9 @@ Key modules in `code/`:
 
 | module | role |
 |---|---|
-| `cuda_yee.py` | fused CUDA kernels (NVRTC via CuPy): leapfrog update with octant tensors, *K*<sub>0</sub>/*N*<sub>0</sub> stencils, Lorentz poles, CPML, discrete adjoint |
+| `splg/` | importable classical, learned dielectric and SiN material constructors |
+| `engine.py` | TorchFDTD adapter and explicit reference selector for paper scripts |
+| `cuda_yee.py` | frozen reference CUDA kernels (NVRTC via CuPy): leapfrog update with octant tensors, *K*<sub>0</sub>/*N*<sub>0</sub> stencils, Lorentz poles, CPML, discrete adjoint |
 | `train_sin.py` | the correction network (`ClosureSiN`), the classical coarse model and training through the solver |
 | `sin.py` | SiN/SiO<sub>2</sub> layout, discrete Lorentz-pole fit of the Luke et al. Sellmeier, random stacks |
 | `d4_yee.py`, `dist_yee.py` | D4 quarter solver with mirror ghosts; strip decomposition over several GPUs |
@@ -97,7 +116,7 @@ Key modules in `code/`:
 | `lens_eval.py` | isolated-aperture Rayleigh-Sommerfeld focus |
 | `figstyle.py`, `fig*.py` | figure style and the figures of arXiv v1 |
 
-Modules in `code/general/`, which use the kernels above unchanged:
+Modules in `code/general/` use the same engine selector.
 
 | module | role |
 |---|---|
@@ -114,7 +133,20 @@ Modules in `code/general/`, which use the kernels above unchanged:
 
 ## Quick start
 
-Requirements: an NVIDIA GPU, Python 3.10, PyTorch with CUDA (tested 2.10 / CUDA 12.6), CuPy 13, NumPy, SciPy and Matplotlib. The fine-grid references of some tests call [TorchFDTD](https://github.com/hyoseokp/TorchFDTD).
+For the paper scripts use Python 3.10 or later, a CUDA-enabled PyTorch,
+CuPy 13, NumPy, SciPy and Matplotlib. Install the matching
+[TorchFDTD branch](https://github.com/hyoseokp/TorchFDTD/pull/4) first.
+From the SPLG checkout with TorchFDTD in an adjacent folder:
+
+```bash
+python -m pip install -e "../TorchFDTD[cuda-kernels]" -e ".[cuda,test]" matplotlib
+python examples/metric.py --sin
+```
+
+For the historical CUDA implementation, set `SPLG_ENGINE=reference`
+before importing a study. The default is `torchfdtd`. See
+[the migration guide](docs/MIGRATION.md) for the CPU example and the
+scope of each option.
 
 ```bash
 cd code
