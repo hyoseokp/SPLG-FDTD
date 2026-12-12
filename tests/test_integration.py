@@ -47,9 +47,28 @@ def relative(x, y):
     return ((x.detach() - y.detach()).norm() / y.detach().norm().clamp_min(1e-30)).item()
 
 
-def test_without_pretrained_weights():
+def test_bundled_general_checkpoint(tmp_path, monkeypatch):
+    import hashlib
+
+    path = CODE / "general/models/L0/last.pt"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == (
+        "9c4e202db735d006bf1b117258672f008d7590cda6dc693410a06d655f5330ec"
+    )
+    data = torch.load(path, map_location="cpu", weights_only=True)
+    assert data["it"] == 4000 and data["args"] == json.loads(path.with_name("args.json").read_text())
+    assert data["stencils"] == json.loads((CODE / "general/k0n0_60_0.42.json").read_text())
+    monkeypatch.chdir(tmp_path)
+    net = Closure.from_pretrained("general")
+    assert net.kind == "general" and net.net.vanish and net.fit == GENERAL
+    assert not net.training and all(not v.requires_grad for v in net.parameters())
+    torch.testing.assert_close(net.net.state_dict(), data["net"], rtol=0, atol=0)
     with pytest.raises(FileNotFoundError, match="last.pt"):
-        Closure.from_pretrained("general")
+        Closure.from_pretrained("general", tmp_path / "last.pt")
+    with pytest.raises(ValueError, match="general"):
+        Closure.from_pretrained("unknown")
+
+
+def test_without_pretrained_weights():
     eps = torch.full((1, 36, 12, 12), 2.0, dtype=torch.float64, requires_grad=True)
     m = Closure()(eps)
     assert m.fit == GENERAL

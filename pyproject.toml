@@ -14,11 +14,16 @@ cuda = ["cupy-cuda12x>=13.6,<14"]
 test = ["pytest>=8"]
 
 [tool.setuptools]
-packages = ["splg", "splg.weights"]
-package-dir = {splg = "code/splg", "splg.weights" = "code/_closure_sin"}
+packages = ["splg", "splg.weights", "splg.general_weights"]
+
+[tool.setuptools.package-dir]
+splg = "code/splg"
+"splg.weights" = "code/_closure_sin"
+"splg.general_weights" = "code/general/models/L0"
 
 [tool.setuptools.package-data]
 "splg.weights" = ["closure.pt", "args.json"]
+"splg.general_weights" = ["last.pt", "args.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

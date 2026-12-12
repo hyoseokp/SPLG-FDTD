@@ -63,6 +63,18 @@ def _smooth(rho):
     return torch.fft.ifftn(torch.fft.fftn(r, dim=dims) * filt, dim=dims).real[:, 3:-3]
 
 
+def _bundled(package, source, filename):
+    """Setuptools maps the two original research folders into the wheel."""
+    here = Path(__file__).resolve().parent
+    installed = here / package / filename
+    if installed.is_file():
+        return installed
+    # Plain source checkouts and editable installs keep the upstream layout.
+    if here.parent.name == "code" and (here.parents[1] / "pyproject.toml").is_file():
+        return here.parent / source / filename
+    raise FileNotFoundError(f"Missing bundled {package}/{filename}. Reinstall splg-fdtd.")
+
+
 class Closure(nn.Module):
     """Classical 20 nm voxel input or a published/trained model. No random fallback."""
 
@@ -74,12 +86,11 @@ class Closure(nn.Module):
 
     @classmethod
     def from_pretrained(cls, name, path=None):
+        """Load the published general (L0) or SiN model, or an explicit checkpoint file."""
         obj = cls()
         if name == "general":
             if path is None:
-                raise FileNotFoundError(
-                    "No general weights are bundled. Pass a trained last.pt or use Closure()."
-                )
+                path = _bundled("general_weights", "general/models/L0", "last.pt")
             data = torch.load(path, map_location="cpu", weights_only=True)
             spec = data["stencils"]
             if data.get("args", {}).get("octants", False):
@@ -94,14 +105,12 @@ class Closure(nn.Module):
             state = data["net"]
         elif name == "sin":
             if path is None:
-                here = Path(__file__).resolve().parent
-                bundled = here / "weights" / "closure.pt"
-                path = bundled if bundled.is_file() else here.parent / "_closure_sin" / "closure.pt"
+                path = _bundled("weights", "_closure_sin", "closure.pt")
             state = torch.load(path, map_location="cpu", weights_only=True)
             obj.net = ClosureSiN()
             obj.fit = SIN
         else:
-            raise ValueError("Choose 'sin' or 'general' with an explicit checkpoint")
+            raise ValueError("Choose 'sin' or 'general'")
         obj.net.load_state_dict(state, strict=True)
         obj.kind = name
         return obj.eval().requires_grad_(False)
