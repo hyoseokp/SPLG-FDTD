@@ -423,6 +423,63 @@ for engine in reference torchfdtd; do
 done
 ```
 
+### Matched waveguide inputs
+
+We measured all eight devices in [cases.py](../code/general/cases.py).
+The core is 2.4 µm long in a 3 × 3 µm cross section with a 480 nm
+lateral absorber. Excitation is the input guide's fundamental mode.
+The output basis has one mode on the S-bend, two on the coupler and
+three on each freeform device. The study covers 11 wavelengths from
+1,500 to 1,600 nm and 300 fs.
+
+[Fixed-port checks](validation/l0-fixed-ports-rtx5080.json) solve each
+port eigenproblem once for use by both engines. The sources, octants
+and projection weights are identical within each pair. Each solver
+normalizes against its own straight input guide. There are 231 complex
+mode-wavelength amplitudes per method and precision. The table gives
+the largest relative L2 difference over the eight devices.
+
+| Material | FP32, all three checks | FP64 straight exit | FP64 device exit | FP64 normalized amplitudes |
+| --- | ---: | ---: | ---: | ---: |
+| Classical | 0 | 6.71e−16 | 6.99e−16 | 3.27e−16 |
+| L0 | 0 | 7.05e−16 | 6.99e−16 | 3.06e−16 |
+
+From `code/general`, run the following commands with fresh output paths.
+The fixed-port comparison does not require fine-grid references. The
+60 nm directional experiment only uses geometry generated in memory.
+
+```bash
+SPLG_ENGINE=torchfdtd python validate_guides.py --output fixed-ports.json
+for engine in reference torchfdtd; do
+  SPLG_ENGINE=$engine python test_reciprocity_cases.py models/L0 CASES "directions-$engine.json" 60 -- \
+    si_coupler si_bend si_free0 si_free1 tio2_free0 tio2_free1 sin_free0 sin_free1
+done
+```
+
+In the [separate directional runs](validation/l0-guide-direction-rtx5080.json)
+each process solves its own port eigenproblems and uses the paper
+convolution settings. The largest absolute B vs C difference in the
+normalized forward or backward magnitudes was 2.98e−7 for classical
+and 1.79e−7 for L0. The fixed-port control above isolates the Maxwell
+update from this end-to-end comparison.
+
+The paper script launches each output mode into the flipped geometry,
+recomputes its material and normalizes to a separate launch. With
+`f = |forward|` and `r = |backward|`, it reports `sqrt(f / r)`.
+A very small signal in either direction makes this ratio sensitive.
+
+| Material | Ratio range, all 231 | Range for the 165 with sqrt(fr) ≥ 0.01 | ‖f − r‖₂ / ‖f‖₂, all 231 |
+| --- | ---: | ---: | ---: |
+| Classical | 0.6063–3.1996 | 0.8881–1.0558 | 3.91% |
+| L0 | 0.6438–2.5028 | 0.8889–1.0570 | 3.95% |
+
+The 0.01 threshold is a diagnostic. Both unfiltered ranges and raw
+values are retained. The largest L0 ratio came from mode 2 of
+`sin_free1` at 1,500 nm with geometric mean magnitude 0.00122.
+The directional checks include mirror equivariance, port discretization
+and launch normalization. They cannot by themselves establish or
+refute reciprocity of a fixed operator.
+
 ### Transfer to dispersive SiN stacks
 
 The general network sees a different real permittivity at each wavelength.
