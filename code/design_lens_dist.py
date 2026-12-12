@@ -54,7 +54,7 @@ torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", "0")))                 # 
 import tio2  # noqa: E402
 tio2.install(a.H, a.T_fs)
 import common as cm  # noqa: E402
-import cuda_yee as cu  # noqa: E402
+from engine import cu  # noqa: E402
 import dist_yee as dy  # noqa: E402
 import lens_eval as le  # noqa: E402
 import train_closure as tc  # noqa: E402

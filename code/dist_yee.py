@@ -21,6 +21,13 @@ import torch
 
 import cuda_yee as cu
 
+
+def _adjoint(cy):
+    if isinstance(cy,cu.CudaYee):
+        return cu
+    from torchfdtd.hodge.cuda import adjoint as backend
+    return backend
+
 GH = 2
 
 
@@ -117,7 +124,7 @@ class _RunStrips(torch.autograd.Function):
         for s, cy in enumerate(cys):
             Sx, Sy, Sz, OD, Wx, Wy, Wz = flat[s * k:(s + 1) * k]
             W = None if Wx is None else (Wx.contiguous(), Wy.contiguous(), Wz.contiguous())
-            runs.append(cu.RevRun(cy, (Sx.contiguous(), Sy.contiguous(), Sz.contiguous()), None,
+            runs.append(_adjoint(cy).RevRun(cy, (Sx.contiguous(), Sy.contiguous(), Sz.contiguous()), None,
                                   None if OD is None else OD.contiguous(), W, pol, interval, trace, need, segments))
         comm.drive([r.forward() for r in runs])
         ctx.comm, ctx.runs, ctx.k = comm, runs, k
@@ -158,9 +165,16 @@ def make_strips(make_cy, N, nstrips, devices=None):
 def run_strips(comm, cys, inputs, pol="x", reverse="auto", trace="auto", active=None, segments=1):
     """Exit-plane DFT (B, F, 2, NYl, N) complex of every strip. inputs[s] = (Sx, Sy, Sz, OD, (Wx, Wy, Wz)) of strip s
     with ghost rows; active and segments as in cuda_yee.run."""
+    if cys and not isinstance(cys[0], cu.CudaYee):
+        from torchfdtd.hodge import strips
+        if isinstance(comm, LocalComm):
+            comm = strips.LocalComm()
+        elif isinstance(comm, NcclComm):
+            comm = strips.NcclComm()
+        return strips.run_strips(comm, cys, inputs, pol, reverse, trace, active, segments)
     for cy in cys:
         cy.active = None if active is None else (max(int(active[0]), 0), min(int(active[1]), cy.g.nz))
-    interval = cu.interior_interval(cys[0]) if reverse == "auto" else tuple(reverse)
+    interval = _adjoint(cys[0]).interior_interval(cys[0]) if reverse == "auto" else tuple(reverse)
     flat = []
     for Sx, Sy, Sz, OD, W in inputs:
         flat += [Sx, Sy, Sz, OD, *(W if W is not None else (None, None, None))]

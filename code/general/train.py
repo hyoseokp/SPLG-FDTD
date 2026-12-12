@@ -18,7 +18,7 @@ HOLD = 900000
 
 
 def load(data, kind, held, limit=None):
-    """Samples dict(eps, prof waves, target, n_hi) of a kind."""
+    """Load a split, retaining exact seed IDs for held-out comparisons."""
     out = []
     for f in sorted(Path(data).glob(f"{kind}_*.npz")):
         if f.name.endswith(".tmp.npz"):
@@ -28,10 +28,12 @@ def load(data, kind, held, limit=None):
             if (seed >= HOLD) != held or (limit and len(out) >= limit):
                 continue
             eps, waves, meta = ss.device(int(seed), kind)
-            assert json.dumps(meta) == str(z["meta"][i]), f"structure of seed {seed} changed"
+            if json.dumps(meta) != str(z["meta"][i]):
+                raise ValueError(f"structure of seed {seed} changed")
             ss.layers(eps).copy_(torch.tensor(z["dev"][i]))
             o10, o20 = z["o10"][i], z["o20"][i]
-            out.append(dict(eps=eps, waves=waves, meta=meta, o=torch.tensor((4 * o10 - o20) / 3), o20=torch.tensor(o20)))
+            out.append(dict(seed=int(seed), eps=eps, waves=waves, meta=meta,
+                            o=torch.tensor((4 * o10 - o20) / 3), o20=torch.tensor(o20)))
     return out
 
 
@@ -76,6 +78,10 @@ if __name__ == "__main__":
     a = ap.parse_args()
     out, t0 = Path(a.out), time.time()
     out.mkdir(parents=True, exist_ok=True)
+    checkpoint = out / "last.pt"
+    state = torch.load(checkpoint, map_location="cpu", weights_only=True) if checkpoint.exists() else None
+    if state is not None and not {"opt", "sched"} <= state.keys():
+        ap.error(f"{checkpoint} has no optimizer or scheduler state. Use a new training directory.")
     sv.install()
     C = Coarse(json.load(open(a.stencils)))
     train = load(a.data, "train", False, a.limit)
@@ -87,10 +93,9 @@ if __name__ == "__main__":
     opt = torch.optim.Adam(net.parameters(), lr=a.lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.iters, eta_min=0.05 * a.lr)
     it, hist = 0, []
-    if (out / "last.pt").exists():
-        c = torch.load(out / "last.pt")
-        net.load_state_dict(c["net"]), opt.load_state_dict(c["opt"]), sched.load_state_dict(c["sched"])
-        it, hist = c["it"], c["hist"]
+    if state is not None:
+        net.load_state_dict(state["net"]), opt.load_state_dict(state["opt"]), sched.load_state_dict(state["sched"])
+        it, hist = state["it"], state["hist"]
     base = evaluate(C, sets, tensors=base_model)
     print(f"{len(train)} training samples, start at {it}; classical " + " ".join(f"{k} {v:.4f}" for k, v in base.items()), flush=True)
     run = []

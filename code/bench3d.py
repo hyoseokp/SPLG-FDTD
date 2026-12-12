@@ -42,7 +42,7 @@ def setup(L_um):
     import common as cm
     importlib.reload(cm)
     tio2.install(H, T_fs)
-    for m in ("tfd_ref", "yee3d_torch", "cuda_yee", "metrics", "train_closure", "train3d", "train_tio2"):
+    for m in ("tfd_ref", "yee3d_torch", "engine", "cuda_yee", "metrics", "train_closure", "train3d", "train_tio2"):
         if m in sys.modules:
             importlib.reload(sys.modules[m])
     return cm
@@ -51,7 +51,7 @@ def setup(L_um):
 rows = []
 for L in widths + coarse_only:
     cm = setup(L)
-    import cuda_yee as cu
+    from engine import cu
     import train_tio2 as tt
     import yee3d_torch as yt
     row = dict(L_um=L, H_nm=H, T_fs=T_fs)

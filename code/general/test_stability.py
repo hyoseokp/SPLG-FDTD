@@ -2,6 +2,7 @@
 tensors, in random structures of index up to 3.6 that fill the whole domain. (1) largest eigenvalue of dt^2 N0 C K C^T / 4 against the
 bound; (2) extreme eigenvalues of K; (3) largest field norm in windows of 20,000 steps after the source, periodic and Bloch faces,
 conducting end planes. Fails if a norm grows. The absorbing layers are outside the proof: pml_modes.py gives their growth rates."""
+import argparse
 import json
 import math
 from pathlib import Path
@@ -13,11 +14,16 @@ import solver as sv
 import prep_cuda
 import yee3d_torch as yt
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--output", type=Path, default=sv.CODE.parent / "runs_local" / "general" / "stability.json")
+args = parser.parse_args()
 dev, WINDOW, WINDOWS = "cuda", 20000, 3
 fit = json.load(open(Path(__file__).with_name("k0n0_60_0.42.json")))
 sv.install(H_nm=360, T_fs=20.0, period_nm=1200, lam=np.linspace(600, 1600, 5))
 s = sv.Solver(60, stencils=fit)
-P, n, sim = s.g.nz + 1, s.n, s.sim
+P, n = s.g.nz + 1, s.n
+# Keep the independent power-iteration diagnostic for either field backend.
+sim = yt.Simulation(yt.Grid(60, fit["dt"]), dev)
 k0, n0 = torch.tensor(fit["k0"], device=dev), torch.tensor(fit["n0"], device=dev)
 g = torch.Generator(dev).manual_seed(0)
 
@@ -64,7 +70,7 @@ for amp in (0.0, 0.3, 1.0, 3.0, "white"):
     if amp == "white":
         T = torch.zeros_like(T)
         T[:, :, :, :3] = 1.0                                                # vacuum tensors, random factors, capped at 1
-        T = prep_cuda.corrected(T, (2 * torch.randn_like(T)).contiguous())
+        T = prep_cuda.corrected(T, (2 * torch.randn(T.shape, dtype=T.dtype, device=dev, generator=g)).contiguous())
     elif amp:
         T = prep_cuda.corrected(T, (amp * torch.randn(T.shape, device=dev, generator=g)).contiguous())
     r = dict(amplitude=amp, certificate=sim.lambda_max(T, yt.k_diagonals(T), None, k0.float(), n0.float(), iters=300) * fit["dt"] ** 2 / 4,
@@ -74,7 +80,7 @@ for amp in (0.0, 0.3, 1.0, 3.0, "white"):
     assert r["certificate"] < fit["bound"] and r["K_min"] > 0
     for k in ("periodic", "bloch"):
         assert max(r[k]) < 1.1 * r[k][0], (amp, k, "the field grows")
-out = sv.CODE.parent / "runs_local" / "general"
-out.mkdir(parents=True, exist_ok=True)
-json.dump(dict(bound=fit["bound"], window=WINDOW, rows=rows), open(out / "stability.json", "w"), indent=1)
+args.output.parent.mkdir(parents=True, exist_ok=True)
+results = dict(seed=0, engine=sv.ENGINE, shape=[n, n, P - 1], bound=fit["bound"], window=WINDOW, rows=rows)
+args.output.write_text(json.dumps(results, indent=2, allow_nan=False) + "\n", encoding="utf8", newline="\n")
 print("passed")
