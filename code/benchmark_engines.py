@@ -303,7 +303,18 @@ def forward(dtype, width, repeat, film=False):
 
 
 @torch.enable_grad()
-def measure_inverse(dtype, width, repeat, module, *, model="sin", public=False, graph=True, checkpoint=False):
+def measure_inverse(
+    dtype,
+    width,
+    repeat,
+    module,
+    *,
+    model="sin",
+    public=False,
+    graph=True,
+    checkpoint=False,
+    preparation_dtype=None,
+):
     """Time a real trajectory, including a common released network and Adam.
 
     B and C use the same low-level plane interface. The additional public
@@ -330,7 +341,7 @@ def measure_inverse(dtype, width, repeat, module, *, model="sin", public=False, 
     def setup():
         net = Closure.from_pretrained(model).to("cuda", dtype)
         with torch.no_grad():
-            sample = net(volume())
+            sample = net(volume(), preparation_dtype=preparation_dtype)
             grid = sample.grid(256, LAM)
             sim = HodgeSimulation(grid, pulse(grid, dtype), engine="cuda")
             cy = module.CudaYee(sim.schedule(), sample.fit.k0, sample.fit.n0)
@@ -366,7 +377,7 @@ def measure_inverse(dtype, width, repeat, module, *, model="sin", public=False, 
         start = perf_counter()
         begin.record()
         optimizer.zero_grad(set_to_none=True)
-        material = net(volume())
+        material = net(volume(), preparation_dtype=preparation_dtype)
         ready.record()
         if public:
             y = sim.run(metric=material.metric, poles=material.poles, cuda=options)
@@ -432,7 +443,7 @@ def measure_inverse(dtype, width, repeat, module, *, model="sin", public=False, 
     return row, g, torch.stack([a[1] for a in measured]), torch.stack([a[2] for a in measured])
 
 
-def inverse(dtype, width, repeat, model="sin"):
+def inverse(dtype, width, repeat, model="sin", *, preparation_dtype=None):
     rows = []
     ref_y, ref_grad = None, None
     for module, public, graph, checkpoint in (
@@ -442,7 +453,15 @@ def inverse(dtype, width, repeat, model="sin"):
         (integrated, False, False, True),
     ):
         row, g, y, grad = measure_inverse(
-            dtype, width, repeat, module, model=model, public=public, graph=graph, checkpoint=checkpoint
+            dtype,
+            width,
+            repeat,
+            module,
+            model=model,
+            public=public,
+            graph=graph,
+            checkpoint=checkpoint,
+            preparation_dtype=preparation_dtype,
         )
         if not torch.isfinite(y).all() or not torch.isfinite(grad).all() or not grad[0].norm() > 0:
             raise RuntimeError("Expected finite fields and nonzero finite design gradients")
@@ -466,6 +485,7 @@ def inverse(dtype, width, repeat, model="sin"):
         pml=g.pml,
         pml_profile=g.pml_profile,
         model=model,
+        preparation_dtype=str(preparation_dtype or dtype),
         design_shape=(18, 3 * width, 3 * width),
         design_seed=391,
         optimizer="Adam",
@@ -512,7 +532,14 @@ def main():
     part.add_argument("--forward-only", action="store_true")
     part.add_argument("--inverse-only", action="store_true")
     parser.add_argument("--inverse-model", choices=("general", "sin"), default="sin")
+    parser.add_argument(
+        "--compare-preparation",
+        action="store_true",
+        help="also measure FP32 L0 inverse steps with FP64 classical preparation",
+    )
     args = parser.parse_args()
+    if args.compare_preparation and (args.inverse_model != "general" or args.forward_only):
+        parser.error("--compare-preparation needs an inverse run with --inverse-model general")
     if not torch.cuda.is_available() or min(args.width, args.inverse_width) < 6 or args.repeat < 3:
         parser.error("Use CUDA with widths >= 6 and at least 3 repeats")
     if reference.BLOCK != integrated.BLOCK:
@@ -541,6 +568,12 @@ def main():
     if not args.forward_only:
         for dtype in (torch.float32, torch.float64):
             info["inverse"].append(inverse(dtype, args.inverse_width, args.repeat, args.inverse_model))
+            if args.compare_preparation and dtype == torch.float32:
+                info["inverse"].append(
+                    inverse(
+                        dtype, args.inverse_width, args.repeat, "general", preparation_dtype=torch.float64
+                    )
+                )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(info, indent=2, allow_nan=False) + "\n", encoding="utf8", newline="\n")
 

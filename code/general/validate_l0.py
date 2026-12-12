@@ -47,7 +47,7 @@ def relative(output, baseline):
 
 
 @torch.no_grad()
-def evaluate(sample, original, integrated, model, packaged, saved=None):
+def evaluate(sample, original, integrated, model, packaged, saved=None, *, preparation_dtype=None):
     eps = sample["eps"][None].to(device="cuda", dtype=original.dtype)
     n_hi = sample["meta"]["n_hi"]
     complex_dtype = torch.complex128 if original.dtype == torch.float64 else torch.complex64
@@ -60,9 +60,10 @@ def evaluate(sample, original, integrated, model, packaged, saved=None):
 
     # Fixed inputs isolate the field loop. Rebuilding via the packaged model
     # also tests the shared training quadrature and the default loader.
-    t = paper.classical(eps, original.g.nz + 1)
+    material_input = eps if preparation_dtype is None else eps.to(preparation_dtype)
+    t = paper.classical(material_input, original.g.nz + 1).to(eps.dtype)
     learned = model(eps, t)
-    public = packaged(eps).metric.octants
+    public = packaged(eps, preparation_dtype=preparation_dtype).metric.octants
     results = {
         "fine_20nm": sample["o20"][None].to(device="cuda", dtype=complex_dtype),
         "classical_B": orders(original, t),
@@ -172,11 +173,16 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--precision", choices=("float32", "float64"), default="float32")
     parser.add_argument("--orders", type=Path, help="optional .npz for unmasked complex orders (CUDA)")
+    parser.add_argument(
+        "--fp64-preparation", action="store_true", help="prepare classical inputs in double for FP32 CUDA"
+    )
     parser.add_argument("--groups", nargs="+", choices=tuple(FIRST), default=list(FIRST))
     parser.add_argument("--count", type=int, default=20, help="first 1 to 20 seeds per group")
     args = parser.parse_args()
     if not 1 <= args.count <= 20 or len(set(args.groups)) != len(args.groups):
         parser.error("Use unique groups and 1 to 20 structures per group")
+    if args.fp64_preparation and (args.cpu_materials or args.precision != "float32"):
+        parser.error("CPU L0 and float64 already use double preparation")
     if args.orders is not None:
         if args.orders.suffix.lower() != ".npz" or args.orders.resolve() == args.output.resolve():
             parser.error("Use a separate .npz file for --orders")
@@ -232,11 +238,16 @@ def compare_fields(args):
         "wavelengths_nm": sv.LAM.tolist(),
         "groups": {},
     }
+    preparation_dtype = torch.float64 if args.fp64_preparation else None
+    if args.fp64_preparation:
+        report["preparation_dtype"] = "float64"
     all_rows = []
     for group in args.groups:
         rows = []
         for sample in held(args.data, group, args.count):
-            row = evaluate(sample, original, integrated, model, packaged, saved)
+            row = evaluate(
+                sample, original, integrated, model, packaged, saved, preparation_dtype=preparation_dtype
+            )
             rows.append(row)
             print(group, row["seed"], row["errors"]["L0_package"], row["relative_L2"], flush=True)
         report["groups"][group] = {**summarize(rows), "samples": rows}
@@ -246,7 +257,13 @@ def compare_fields(args):
     if saved is not None:
         args.orders.parent.mkdir(parents=True, exist_ok=True)
         tmp = args.orders.with_name("." + args.orders.name + ".tmp.npz")
-        np.savez_compressed(tmp, wavelengths_nm=sv.LAM, model_sha256=report["model_sha256"], **saved)
+        np.savez_compressed(
+            tmp,
+            wavelengths_nm=sv.LAM,
+            model_sha256=report["model_sha256"],
+            preparation_dtype=report.get("preparation_dtype", report["dtype"]),
+            **saved,
+        )
         tmp.replace(args.orders)
     return report
 

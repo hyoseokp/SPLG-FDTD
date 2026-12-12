@@ -275,6 +275,50 @@ def test_l0_symmetric_lattice(monkeypatch):
     assert relative(got, expected) < 1e-6
 
 
+@gpu
+def test_l0_fp64_preparation_lattice(monkeypatch):
+    """Hold the network at FP32 and change only the classical preparation."""
+    import structures
+
+    monkeypatch.setattr(torch.backends.cudnn, "allow_tf32", False)
+    monkeypatch.setattr(torch.backends.cudnn, "deterministic", True)
+    sv.install()
+    eps, _, _ = structures.device(910013, "gap")
+    x = eps[None].cuda()
+    model = Closure.from_pretrained("general").cuda()
+    with torch.no_grad():
+        inputs = reference.classical(x.double(), x.shape[1] // 3 + 1).float()
+        expected = model.net(x, inputs)
+        actual = model(x, preparation_dtype=torch.float64).metric.octants
+        double = model.double()(x.double()).metric.octants
+    assert actual.dtype == torch.float32
+    torch.testing.assert_close(actual, expected, rtol=2e-6, atol=5e-7)
+    assert relative(actual.double(), double) < 2e-6
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=gpu)])
+def test_preparation_precision_preserves_gradient(device):
+    generator = torch.Generator().manual_seed(48)
+    x = 1.5 + torch.rand(1, 18, 24, 24, generator=generator)
+    x = x.to(device).requires_grad_()
+    model = Closure.from_pretrained("general").to(device)
+    material = model(x, preparation_dtype=torch.float64)
+    t = material.metric.octants
+    assert t.dtype == x.dtype and t.device == x.device
+    (gradient,) = torch.autograd.grad(t.square().mean(), x)
+    assert gradient.dtype == x.dtype and torch.isfinite(gradient).all() and gradient.norm() > 0
+    if device == "cpu":
+        torch.testing.assert_close(t, model(x).metric.octants, rtol=0, atol=0)
+        classical_only = Closure()(x, preparation_dtype=torch.float64)
+        torch.testing.assert_close(classical_only.metric.octants, classical(x.double()).float())
+        with pytest.raises(ValueError, match="preparation_dtype"):
+            model(x, preparation_dtype=torch.float16)
+        with pytest.raises(ValueError, match="preparation_dtype"):
+            model.double()(x.double(), preparation_dtype=torch.float32)
+        with pytest.raises(ValueError, match="nondispersive"):
+            Closure.from_pretrained("sin")(x, preparation_dtype=torch.float64)
+
+
 def test_l0_cpu_symmetric_lattice():
     """Nearly cancelling normals should not turn into a different material in FP32."""
     import structures

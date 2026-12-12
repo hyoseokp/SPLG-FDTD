@@ -105,8 +105,13 @@ class Closure(nn.Module):
         obj.kind = name
         return obj.eval().requires_grad_(False)
 
-    def forward(self, volume):
-        """(B,3*nz,3*ny,3*nx) relative epsilon, or SiN stack density in [0,1]."""
+    def forward(self, volume, *, preparation_dtype=None):
+        """(B,3*nz,3*ny,3*nx) relative epsilon, or SiN stack density in [0,1].
+
+        For dielectrics, preparation_dtype=torch.float64 computes the
+        classical input in double. The network and output tensors keep
+        the volume precision. CPU L0 uses this option by default.
+        """
         if (
             volume.ndim != 4
             or not volume.shape[0]
@@ -114,6 +119,11 @@ class Closure(nn.Module):
             or volume.dtype not in (torch.float32, torch.float64)
         ):
             raise ValueError("Use a batched FP32/FP64 volume with three fine voxels per coarse cell")
+        if preparation_dtype is not None:
+            if self.kind == "sin":
+                raise ValueError("preparation_dtype is only supported for nondispersive dielectrics")
+            if preparation_dtype not in (volume.dtype, torch.float64):
+                raise ValueError("Use the volume precision or torch.float64 for preparation_dtype")
         if self.net is not None:
             p = next(self.net.parameters())
             if p.device != volume.device or p.dtype != volume.dtype:
@@ -136,15 +146,19 @@ class Closure(nn.Module):
         index = high**0.5
         if self.net is not None and min(volume.shape[-2:]) < 3 * self.net.depth + 2:
             raise ValueError("Increase the lateral width to fit the general closure padding")
+        if preparation_dtype is None:
+            # Near a symmetry plane the averaged normal can nearly cancel.
+            # Keep the original CUDA training quadrature and precision by default.
+            preparation_dtype = torch.float64 if self.net is not None and not volume.is_cuda else volume.dtype
+        eps = volume.to(dtype=preparation_dtype)
         if self.net is not None and volume.is_cuda:
             with torch.cuda.device(volume.device):
-                t = self.net(volume, dielectric.classical(volume, volume.shape[1] // 3 + 1))
-        elif self.net is not None:
-            # On CPU the smoothed gradient can cancel at a symmetric edge.
-            # Form its direction in double, then return to the network dtype.
-            t = self.net(volume, classical(volume.double()).to(volume.dtype))
+                t = dielectric.classical(eps, volume.shape[1] // 3 + 1)
+                t = self.net(volume, t.to(volume.dtype))
         else:
-            t = classical(volume)
+            t = classical(eps).to(volume.dtype)
+            if self.net is not None:
+                t = self.net(volume, t)
         return Material(Metric(index, t), self.fit)
 
     def _sin(self, rho):

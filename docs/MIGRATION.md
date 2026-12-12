@@ -39,8 +39,9 @@ python -m pytest -q -s tests
 ```
 
 The distributions are `torchfdtd` and `splg-fdtd`. The Python imports are
-`torchfdtd` and `splg`. Matplotlib is needed for figure scripts. All
-launches here use FP32 or FP64. Mixed precision is outside the tested path.
+`torchfdtd` and `splg`. Matplotlib is needed for figure scripts. Use FP32
+or FP64 for propagation. FP16, BF16 and automatic mixed precision are
+outside the tested path.
 
 ## General dielectric calculation
 
@@ -84,6 +85,27 @@ exercises that override.
 ```bash
 python examples/metric.py --general /path/to/run/last.pt
 ```
+
+### Reducing cancellation on symmetric interfaces
+
+On nearly symmetric lattices, normalizing a small spatially averaged
+gradient can amplify FP32 roundoff. To keep the CNN, propagation and
+returned tensors in FP32 while forming the classical input in FP64, use
+the following call in place of `material = net(eps)`.
+
+```python
+material = net(eps, preparation_dtype=torch.float64)
+```
+
+This is opt-in on CUDA, where L0 normally uses the input precision to
+reproduce training. It is the default for L0 on CPU. The casts preserve
+gradients. The extra precision needs more temporary memory. It reduced
+the largest relative order difference against full FP64 on the 60-device
+test from 8.72e−4 to 4.37e−6. See the
+[precision study](VALIDATION.md#coarse-precision-on-all-60-structures).
+`Closure()` also accepts this option for a classical dielectric. A
+lower precision than the provided volume and overrides on the SiN
+checkpoint raise errors.
 
 ## A differentiable SiN calculation
 

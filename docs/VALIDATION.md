@@ -25,10 +25,10 @@ paper's symmetric CPML profile. This preserves the boundary tables at
 control uses the project profile for all three engines. The merged
 [TorchFDTD 209d922](https://github.com/hyoseokp/TorchFDTD/commit/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59)
 has the same tree as the tested combination of c101164 and 397b9a2.
-That tree passed 441 selected upstream tests and all 30 SPLG tests.
+That tree passed 441 selected upstream tests and all 33 SPLG tests.
 The [merged upstream CI run](https://github.com/hyoseokp/TorchFDTD/actions/runs/48987616106)
 passed 2,889 Python tests and 59 UI tests. In the CPU-only environment,
-18 SPLG tests passed and 12 tests that require CUDA were skipped.
+19 SPLG tests passed and 14 tests that require CUDA were skipped.
 The 18 Yee control rows reproduced the original losses and derivative
 comparisons.
 The CUDA reproduction uses a GeForce RTX 5080, Windows, Python 3.11,
@@ -252,6 +252,40 @@ orders on each device before applying frequency or propagation masks.
 Both precisions improved 59/60 device means with L0. Seed 910013,
 a tapered lattice, gave the largest FP32 vs FP64 differences for both
 methods. The original and integrated engines agreed on this case too.
+
+For this lattice the largest absolute FP32 vs FP64 difference in a
+smoothed z-edge inverse permittivity was 0.150. The raw octants before
+diagonal rescaling differed by at most 4.13e−7. The large change appears
+when the direction of a nearly cancelling gradient enters the edge
+average. At z-edge (z, y, x) = (24, 14, 20), the averaged gradient had
+norm 2.15e−7 in single and 2.30e−7 in double. Normalization gave squared
+z components of 0.4882 and 0.0481 respectively. Holding the CNN and time stepper at FP32 and preparing the
+classical input in FP64 reduced the L0 field difference on seed 910013
+from 8.72e−4 to 1.86e−6.
+
+```bash
+# From code/general, with the same DATA directory
+python validate_l0.py DATA --fp64-preparation --output mixed.json --orders mixed.npz
+```
+
+The [FP64 preparation run](validation/general-l0-double-preparation-rtx5080.json)
+uses the same cast before the CNN in B, C and the public interface.
+On all 60 structures it brought the complex fields closer to full FP64.
+The median and maximum relative differences were 2.32e−6 and 4.37e−6
+for L0, and 1.82e−6 and 4.27e−6 for the classical input. Within that run
+the engines agreed exactly. The mean L0 error against the fine reference
+still rounds to 8.48%. The accuracy claim here concerns floating-point
+agreement with a double calculation on the same coarse grid.
+
+To include the extra precision in a complete inverse step, run this
+command from the repository root. The middle entry in `inverse` uses
+FP64 classical inputs with FP32 CNN and propagation. Each configuration
+compares a matching original solver, integrated engine, public API and
+checkpointed adjoint.
+
+```bash
+python code/benchmark_engines.py --inverse-only --inverse-model general --compare-preparation --output comparison.json
+```
 
 ### Independent grating comparison with RCWA
 
