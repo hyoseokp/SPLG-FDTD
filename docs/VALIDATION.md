@@ -22,10 +22,15 @@ at a1b34fc (**C**) for the original measurements. The native kernels
 from A are unmodified in C. From c101164, SPLG explicitly requests the
 paper's symmetric CPML profile. This preserves the boundary tables at
 10, 20 and 60 nm after the tensor default changed. The Yee adjoint
-control uses the project profile for all three engines.
+control uses the project profile for all three engines. The merged
+[TorchFDTD 209d922](https://github.com/hyoseokp/TorchFDTD/commit/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59)
+has the same tree as the tested combination of c101164 and 397b9a2.
+That tree passed 441 selected upstream tests and all 24 SPLG tests.
+The 18 Yee control rows reproduced the original losses and derivative
+comparisons.
 The CUDA reproduction uses a GeForce RTX 5080, Windows, Python 3.11,
 PyTorch 2.11.0+cu128, CUDA 12.8 and CuPy 13.6. One GPU was available.
-The [method and calibration](https://github.com/hyoseokp/TorchFDTD/blob/codex/nonlocal-hodge/docs/HODGE.md)
+The [method and calibration](https://github.com/hyoseokp/TorchFDTD/blob/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59/docs/HODGE.md)
 follow [Park & Park, Methods and Supplementary Notes 1–5](https://arxiv.org/pdf/2612.15160v2).
 
 ## Same operator
@@ -92,7 +97,7 @@ test above compares two engines with the same storage mode.
 The TorchFDTD tests additionally check the 25 taps at boundaries, phase
 speeds, positivity, staggered energy, flux divergence, reciprocal pair
 assembly, directional derivatives, coupled pole spectrum, CPML, replay
-and segmented gradients. The [long run and kernel report](https://github.com/hyoseokp/TorchFDTD/blob/codex/nonlocal-hodge/docs/validation/hodge-rtx5080.json)
+and segmented gradients. The [long run and kernel report](https://github.com/hyoseokp/TorchFDTD/blob/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59/docs/validation/hodge-rtx5080.json)
 samples an undriven random positive medium every 100 steps for 60,000
 steps. The maximum norm relative to the starting field was 1.14005 in
 FP32 and 1.13769 in FP64. This test bounds observed growth. Energy

@@ -14,7 +14,7 @@ the material. Use `Closure.from_pretrained("general")` for the published
 ship with the package. `Closure()` builds classical octants without a
 network. The original solvers are retained for comparison.
 
-* [Install the two branches and migrate a study](docs/MIGRATION.md)
+* [Install the two packages and migrate a study](docs/MIGRATION.md)
 * [Run an end-to-end density gradient](examples/metric.py)
 * [Reproduce the L0 result on 60 held-out structures](docs/VALIDATION.md#published-general-dielectric-model)
 * [Check numerical parity, convergence and matched GPU costs](docs/VALIDATION.md)
@@ -155,7 +155,7 @@ scope of each option.
 
 ```bash
 cd code
-export LH_LAMBDAS_NM=$(cat lambdas50.txt)   # the 51 design wavelengths
+export LH_LAMBDAS_NM=$(cat lambdas50.txt)   # the 50 design wavelengths
 python test_d4.py                            # quarter solver against the full cell (agreement about 1e-15 in float64)
 python test_prep_sin.py                      # kernels against torch references
 ```

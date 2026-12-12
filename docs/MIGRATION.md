@@ -7,16 +7,20 @@ model weights and stencil calibration with the experiment.
 
 ## Install the pair
 
-Start in a clean environment with a compatible PyTorch build. Install
-the two checkouts side by side. The first command selects the implementation
-in [TorchFDTD PR #4](https://github.com/hyoseokp/TorchFDTD/pull/4).
-Use the branch at c101164 or later to select the paper CPML profile.
-The 1.5.0 and 1.6.0 tags predate this module.
+Start in a clean environment with a compatible PyTorch build. The commands
+pin the first TorchFDTD main revision containing [PR #4](https://github.com/hyoseokp/TorchFDTD/pull/4),
+including the symmetric paper CPML option. The 1.5.0 and 1.6.0 tags predate
+this module. The last two Git commands select the SPLG integration from
+[PR #1](https://github.com/hyoseokp/SPLG-FDTD/pull/1). Skip those two
+commands if the SPLG checkout already includes this package.
 
 ```bash
-git clone -b codex/nonlocal-hodge https://github.com/hyoseokp/TorchFDTD
-git clone -b codex/torchfdtd-engine https://github.com/hyoseokp/SPLG-FDTD
+git clone https://github.com/hyoseokp/TorchFDTD
+git -C TorchFDTD checkout --detach 209d9225bc32ae1c2b3e9791fa4af3c648ccaf59
+git clone https://github.com/hyoseokp/SPLG-FDTD
 cd SPLG-FDTD
+git fetch origin refs/pull/1/head
+git checkout --detach FETCH_HEAD
 python -m pip install -e ../TorchFDTD
 python -m pip install -e ".[test]"
 python examples/metric.py
@@ -125,7 +129,7 @@ The example disables TF32 for the network. These are process settings.
 The library leaves them to the caller. For a small gradient, compare
 with a checkpointed run and repeat in FP64 before choosing a storage mode.
 Use `trace="cpu"` or multiple segments without graph replay to reduce
-device record storage. Inspect [the engine notes](https://github.com/hyoseokp/TorchFDTD/blob/codex/nonlocal-hodge/docs/HODGE.md)
+device record storage. Inspect [the engine notes](https://github.com/hyoseokp/TorchFDTD/blob/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59/docs/HODGE.md)
 for units, memory formulas, CFL checks and unsupported combinations.
 
 ## Input conventions
