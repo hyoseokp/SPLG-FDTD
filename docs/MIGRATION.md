@@ -64,7 +64,10 @@ power = field[:, :, 0].mean((-2, -1)).abs().square().mean()
 ```
 
 For CUDA, move the network, input and waveform to the same device and
-choose `engine="cuda"`. [The runnable example](../examples/metric.py)
+choose `engine="cuda"`. CUDA L0 uses the training kernels, including
+the original grouped edge quadrature. CPU L0 uses TorchFDTD's PyTorch
+quadrature and the same Cholesky correction as `train3d.py`. For nearly
+flat interface normals, compare both in FP64. [The runnable example](../examples/metric.py)
 also supports an explicit file from `code/general/train.py`. A
 [one-sample training check](VALIDATION.md#research-script-checks)
 exercises that override.

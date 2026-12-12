@@ -8,11 +8,10 @@ from pathlib import Path
 
 import torch
 from torch import nn
-from torch.nn import functional as F
-
 from torchfdtd.hodge import GENERAL, Fit, HodgeGrid, Lorentz, Metric, classical
 from torchfdtd.hodge.metrics import oct_diagonals
-from . import ops
+
+from . import dielectric, ops
 from .general import Closure as GeneralNet
 from .silicon_nitride import EPS_SIO2, eps_ref, fit_poles
 from .sin_model import ClosureSiN, apply_closure
@@ -52,16 +51,6 @@ class Material:
 @lru_cache(maxsize=1)
 def _poles():
     return fit_poles(60, 0.42)
-
-
-def _smooth(rho):
-    r = F.pad(rho[:, None], (0, 0, 0, 0, 3, 3), mode="replicate")[:, 0]
-    z, y, x = [(torch.fft.fftfreq(n, device=r.device) * 2 * torch.pi).to(r.dtype) for n in r.shape[-3:]]
-    filt = torch.exp(
-        -0.5 * (z[:, None, None] ** 2 * 0.25 + (y[None, :, None] ** 2 + x[None, None, :] ** 2) * 0.25)
-    )
-    dims = (-3, -2, -1)
-    return torch.fft.ifftn(torch.fft.fftn(r, dim=dims) * filt, dim=dims).real[:, 3:-3]
 
 
 def _bundled(package, source, filename):
@@ -141,18 +130,19 @@ class Closure(nn.Module):
                 raise ValueError("Expected the SiN volume fraction in [0,1]")
             with torch.cuda.device(volume.device):
                 return self._sin(volume)
-        t = classical(volume)
-        if self.net is not None:
-            if min(volume.shape[-2:]) < 3 * self.net.depth + 2:
-                raise ValueError("Increase the lateral width to fit the general closure padding")
-            if volume.is_cuda:
-                with torch.cuda.device(volume.device):
-                    t = self.net(volume, t)
-            else:
+        low, high = torch.stack(torch.aminmax(volume.detach())).tolist()
+        if not (1 <= low <= high <= self.fit.max_index**2):
+            raise ValueError(f"Expected finite relative epsilon in [1, {self.fit.max_index**2}]")
+        index = high**0.5
+        if self.net is not None and min(volume.shape[-2:]) < 3 * self.net.depth + 2:
+            raise ValueError("Increase the lateral width to fit the general closure padding")
+        if self.net is not None and volume.is_cuda:
+            with torch.cuda.device(volume.device):
+                t = self.net(volume, dielectric.classical(volume, volume.shape[1] // 3 + 1))
+        else:
+            t = classical(volume)
+            if self.net is not None:
                 t = self.net(volume, t)
-        index = float(volume.detach().max().sqrt())
-        if index > self.fit.max_index:
-            raise ValueError("Volume exceeds the calibrated index range")
         return Material(Metric(index, t), self.fit)
 
     def _sin(self, rho):
@@ -161,7 +151,15 @@ class Closure(nn.Module):
         k_air = slab0 + depth + 10
         ei, coef, _ = _poles()
         t, bd = ops.classical(
-            rho, _smooth(rho), k_air + 19, slab0, eps_ref(), ei, EPS_SIO2, eps_bg=EPS_SIO2, k_air=k_air
+            rho,
+            dielectric.smooth(rho),
+            k_air + 19,
+            slab0,
+            eps_ref(),
+            ei,
+            EPS_SIO2,
+            eps_bg=EPS_SIO2,
+            k_air=k_air,
         )
         t, w = apply_closure(self.net, rho, t, oct_diagonals(bd), ei, diagonal=oct_diagonals)
         return Material(Metric(2.1, t), self.fit, Lorentz(tuple(coef), tuple(w), M))

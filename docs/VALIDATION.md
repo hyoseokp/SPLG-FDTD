@@ -42,10 +42,11 @@ and [SiN](../code/_closure_sin) checkpoints.
 | Classical octants, torch vs original preparation kernel | 1.78e−7 | 3.58e−16 |
 | Profiled Bloch field, identical octants, lateral damping | 0 | 1.88e−16 |
 | Same Bloch solve, adjoint with respect to octants | 0 | 3.29e−16 |
-| L0 octants, CPU PyTorch vs CUDA | 3.56e−7 | 4.25e−16 |
-| L0 octants, paper preparation vs public package | 2.16e−7 | 4.27e−16 |
-| L0, paper solver vs public HodgeSimulation, 24 fs | 1.74e−7 | 1.48e−14 |
-| Same L0 run, voxel permittivity gradient | 1.65e−6 | 3.99e−15 |
+| L0 octants, CPU PyTorch vs CUDA | 3.81e−7 | 5.15e−16 |
+| L0 octants, paper preparation vs public package | 0 | 0 |
+| L0, paper solver vs public HodgeSimulation, 24 fs | 5.48e−8 | 1.43e−14 |
+| Same L0 run, voxel permittivity gradient | 3.64e−7 | 1.49e−15 |
+| Same L0 run, worst of 11 parameter gradient tensors | 1.42e−5 | 4.93e−14 |
 | Published SiN, independent schedule and material assembly, 20 fs | 0 | 1.06e−14 |
 | Same SiN run, density gradient | 1.71e−8 | 1.27e−14 |
 | Uniform SiN example, reconstructed vs checkpointed density gradient | 2.08e−6 | 2.69e−15 |
@@ -62,10 +63,22 @@ The L0 comparison loads the two copies of the same model independently.
 It uses a seeded volume of 126×24×24 fine voxels, 8×8×42 coarse cells,
 an Ex sheet, a tapered DFT at 530, 650 and 760 nm and 8 CPML cells per
 face. Both branches differentiate the sum of squared DFT magnitudes.
+The test explicitly enables parameter gradients on both networks.
 The CPU test separately checks a rectangular grid and the coherent Ex
 power derivative through the network, Cholesky correction and field solve.
 The FP64 relative difference from a centered directional difference
-(step 1e−5) was 2.21e−8. The test also checks the homogeneous limit.
+(step 1e−5) was 2.21e−8 for permittivity and 8.71e−10 for the weights
+of the last convolution. The test also checks the homogeneous limit.
+
+Seed 900012 is a regression case for FP32 edge normals. At one z edge,
+the squared norm of the smoothed gradient was about 1.3e−14. Dividing
+by this small norm amplified changes in summation order. Separable
+averaging and the grouped 3D convolution gave 0.71726 and 0.72820 for
+the inverse permittivity. Both gave 0.73914 in FP64 and agreed within
+1e−14 at that edge. The L0 CUDA package now shares the grouped convolution
+and fused octant calculation used in training. It reuses one smoothed
+volume for both quadratures. Use FP64 to check near-symmetric structures.
+A match to the paper's FP32 discretization does not bound physical error.
 
 The uniform SiN comparison uses the [migration example](MIGRATION.md)
 and its coherent power objective. Fields were identical through graph
