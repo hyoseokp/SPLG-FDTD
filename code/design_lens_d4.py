@@ -70,10 +70,7 @@ import torch.nn.functional as F  # noqa: E402
 mat = importlib.import_module("tio2" if a.material == "tio2" else "sin")
 mat.install(a.H, a.T_fs)
 import common as cm  # noqa: E402
-if a.material == "sin":
-    from engine import cu
-else:
-    import cuda_yee as cu
+from engine import cu  # noqa: E402
 import d4_yee as d4  # noqa: E402
 import dist_yee as dy  # noqa: E402
 import lens_eval as le  # noqa: E402

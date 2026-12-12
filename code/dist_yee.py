@@ -25,7 +25,7 @@ import cuda_yee as cu
 def _adjoint(cy):
     if isinstance(cy,cu.CudaYee):
         return cu
-    from torchfdtd.hodge import _adjoint as backend
+    from torchfdtd.hodge.cuda import adjoint as backend
     return backend
 
 GH = 2
@@ -165,6 +165,13 @@ def make_strips(make_cy, N, nstrips, devices=None):
 def run_strips(comm, cys, inputs, pol="x", reverse="auto", trace="auto", active=None, segments=1):
     """Exit-plane DFT (B, F, 2, NYl, N) complex of every strip. inputs[s] = (Sx, Sy, Sz, OD, (Wx, Wy, Wz)) of strip s
     with ghost rows; active and segments as in cuda_yee.run."""
+    if cys and not isinstance(cys[0], cu.CudaYee):
+        from torchfdtd.hodge import strips
+        if isinstance(comm, LocalComm):
+            comm = strips.LocalComm()
+        elif isinstance(comm, NcclComm):
+            comm = strips.NcclComm()
+        return strips.run_strips(comm, cys, inputs, pol, reverse, trace, active, segments)
     for cy in cys:
         cy.active = None if active is None else (max(int(active[0]), 0), min(int(active[1]), cy.g.nz))
     interval = _adjoint(cys[0]).interior_interval(cys[0]) if reverse == "auto" else tuple(reverse)

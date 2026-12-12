@@ -39,11 +39,17 @@ def _kinds(spec, axis, parity=True):
 
 def mirror_fill(cy, Nq, arrays, spec, parity=True):
     """Ghost cells of three local arrays (B, planes, NY, NX) from their mirror images (x, then y)."""
-    B, P, N, NY = arrays[0].shape[0], cy.g.nz + 1, cy.nx, cy.ny
     for axis in (0, 1):
-        k = _kinds(spec, axis, parity)
-        no = NY if axis == 0 else N
-        cy._launch_ext("mfill", (no, 2 * GH + 3, B * P * 3), B, P, N, NY, GH, Nq, axis, *k, *arrays)
+        _mirror_axis(cy, Nq, arrays, axis, _kinds(spec, axis, parity))
+
+
+def _mirror_axis(cy, Nq, arrays, axis, kinds):
+    if not isinstance(cy, reference.CudaYee):
+        cy.mirror_halo(arrays, axis, kinds, GH)
+        return
+    B, P = next(a for a in arrays if a is not None).shape[0], cy.g.nz + 1
+    no = cy.ny if axis == 0 else cy.nx
+    cy._launch_ext("mfill", (no, 2 * GH + 3, B * P * 3), B, P, cy.nx, cy.ny, GH, Nq, axis, *kinds, *arrays)
 
 
 class MirrorComm:
@@ -116,7 +122,7 @@ def _adjoint(cy):
     """Select the transpose paired with this stepper, including paper-only runs."""
     if isinstance(cy,reference.CudaYee):
         return reference
-    from torchfdtd.hodge import _adjoint as backend
+    from torchfdtd.hodge.cuda import adjoint as backend
     return backend
 
 
@@ -318,9 +324,7 @@ class D4Strips:
 
     def _x(self, i, arrays, spec, parity=True):
         cy = self.cys[i]
-        B, P = next(a for a in arrays if a is not None).shape[0], cy.g.nz + 1
-        cy._launch_ext("mfill", (cy.ny, 2 * GH + 3, B * P * 3), B, P, cy.nx, cy.ny, GH, self.Nq, 0,
-                       *_kinds(spec, 0, parity), *arrays)
+        _mirror_axis(cy, self.Nq, arrays, 0, _kinds(spec, 0, parity))
 
     def fill(self, per_strip, spec, parity=True):
         """Ghost cells of three arrays per local strip: x mirrors, neighbour rows, y mirrors at the quarter edges."""
