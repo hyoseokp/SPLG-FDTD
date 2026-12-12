@@ -1,0 +1,15 @@
+{
+ "data": "data_general",
+ "out": "models/L0",
+ "iters": 4000,
+ "batch": 4,
+ "lr": 0.001,
+ "every": 100,
+ "hours": 100,
+ "stencils": "k0n0_60_0.42.json",
+ "seed": 0,
+ "limit": null,
+ "no_vanish": false,
+ "no_frames": false,
+ "octants": false
+}
