@@ -3,6 +3,9 @@
 Generate the three sets with gen_data.py. Run this file with the integrated
 engine selected. The original solver is imported independently in this process.
 Use --cpu-materials without a dataset to check L0 tensors without field solves.
+--precision selects the coarse solve and CNN arithmetic. The fine-grid data
+and trained parameters were stored in single precision. --orders retains
+complex classical and public L0 outputs for independent postprocessing.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import json
 from pathlib import Path
 from statistics import mean
 
+import numpy as np
 import solver as sv  # establish the legacy script import path first
 import torch
 
@@ -43,10 +47,11 @@ def relative(output, baseline):
 
 
 @torch.no_grad()
-def evaluate(sample, original, integrated, model, packaged):
-    eps = sample["eps"][None].cuda().float()
+def evaluate(sample, original, integrated, model, packaged, saved=None):
+    eps = sample["eps"][None].to(device="cuda", dtype=original.dtype)
     n_hi = sample["meta"]["n_hi"]
-    target = sample["o"][None].cuda()
+    complex_dtype = torch.complex128 if original.dtype == torch.float64 else torch.complex64
+    target = sample["o"][None].to(device="cuda", dtype=complex_dtype)
     source = original.profile(sample["waves"])[None]
     torch.testing.assert_close(integrated.profile(sample["waves"])[None], source, rtol=0, atol=0)
 
@@ -59,7 +64,7 @@ def evaluate(sample, original, integrated, model, packaged):
     learned = model(eps, t)
     public = packaged(eps).metric.octants
     results = {
-        "fine_20nm": sample["o20"][None].cuda(),
+        "fine_20nm": sample["o20"][None].to(device="cuda", dtype=complex_dtype),
         "classical_B": orders(original, t),
         "classical_C": orders(integrated, t),
         "L0_B": orders(original, learned),
@@ -69,6 +74,8 @@ def evaluate(sample, original, integrated, model, packaged):
     errors = {}
     for key, output in results.items():
         e, valid = sv.rel_error(output, target, [n_hi])
+        if output.dtype != complex_dtype or not torch.isfinite(output).all():
+            raise RuntimeError(f"Unexpected order precision or nonfinite field for {sample['seed']} ({key})")
         if not valid.any() or not torch.isfinite(e[valid]).all():
             raise RuntimeError(f"Invalid diffraction data for {sample['seed']} ({key})")
         errors[key] = e[valid].mean().item()
@@ -79,10 +86,17 @@ def evaluate(sample, original, integrated, model, packaged):
         "package_vs_B": relative(results["L0_package"], results["L0_B"]),
         "octants_vs_B": relative(public, learned),
     }
-    if not (max(parity["classical_BC"], parity["L0_BC"]) < 1e-5):
+    tolerance = 1e-11 if original.dtype == torch.float64 else 1e-5
+    if not (max(parity["classical_BC"], parity["L0_BC"]) < tolerance):
         raise RuntimeError(f"Matched solver disagreement for {sample['seed']}: {parity}")
-    if not (parity["octants_vs_B"] < 1e-6 and parity["package_vs_B"] < 1e-5):
+    if not (parity["octants_vs_B"] < tolerance / 10 and parity["package_vs_B"] < tolerance):
         raise RuntimeError(f"Independent preparation disagreement for {sample['seed']}: {parity}")
+    if saved is not None:
+        # Store every order before masking so metrics can be audited on CPU.
+        saved["seed"].append(sample["seed"])
+        saved["valid"].append(valid[0].cpu().numpy())
+        saved["classical"].append(results["classical_C"][0].cpu().numpy())
+        saved["L0"].append(results["L0_package"][0].cpu().numpy())
     return {
         "seed": sample["seed"],
         "family": sample["meta"]["family"],
@@ -104,17 +118,18 @@ def summarize(rows):
 
 
 @torch.no_grad()
-def cpu_materials(groups, count):
+def cpu_materials(groups, count, dtype=torch.float32):
     """Regenerate the input geometry, admit the metric and check its spectrum independently."""
     from splg.cholesky import _mat
     from torchfdtd.hodge import HodgeSimulation
 
-    model = Closure.from_pretrained("general")
+    model = Closure.from_pretrained("general").to(dtype=dtype)
     rows = []
     for group in groups:
         for seed in range(FIRST[group], FIRST[group] + count):
             eps, _, meta = structures.device(seed, group)
-            material = model(eps[None].float())
+            eps = eps.to(dtype=dtype)
+            material = model(eps[None])
             wavelengths = tuple(v / 1000 for v in sv.LAM if v >= sv.MIN_PPW * 60 * meta["n_hi"])
             grid = material.grid(1190, wavelengths)
             sim = HodgeSimulation(grid, torch.zeros(grid.steps, dtype=eps.dtype))
@@ -141,7 +156,7 @@ def cpu_materials(groups, count):
         "model_sha256": hashlib.sha256((MODEL / "last.pt").read_bytes()).hexdigest(),
         "torch": str(torch.__version__),
         "device": "cpu",
-        "dtype": "float32",
+        "dtype": str(dtype).removeprefix("torch."),
         "eigensolve_dtype": "float64",
         "field_solves": 0,
         "samples": rows,
@@ -155,16 +170,23 @@ def main():
         "--cpu-materials", action="store_true", help="check metrics only, without DATA or CUDA"
     )
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--precision", choices=("float32", "float64"), default="float32")
+    parser.add_argument("--orders", type=Path, help="optional .npz for unmasked complex orders (CUDA)")
     parser.add_argument("--groups", nargs="+", choices=tuple(FIRST), default=list(FIRST))
     parser.add_argument("--count", type=int, default=20, help="first 1 to 20 seeds per group")
     args = parser.parse_args()
     if not 1 <= args.count <= 20 or len(set(args.groups)) != len(args.groups):
         parser.error("Use unique groups and 1 to 20 structures per group")
+    if args.orders is not None:
+        if args.orders.suffix.lower() != ".npz" or args.orders.resolve() == args.output.resolve():
+            parser.error("Use a separate .npz file for --orders")
+        if args.cpu_materials:
+            parser.error("--cpu-materials does not produce field orders")
     sv.install()
     if args.cpu_materials:
         if args.data is not None:
             parser.error("Omit DATA for --cpu-materials, which regenerates the geometry")
-        report = cpu_materials(args.groups, args.count)
+        report = cpu_materials(args.groups, args.count, getattr(torch, args.precision))
     else:
         if args.data is None or sv.ENGINE != "torchfdtd" or not torch.cuda.is_available():
             parser.error(
@@ -181,17 +203,20 @@ def compare_fields(args):
     torch.backends.cudnn.allow_tf32 = False
     torch.backends.cudnn.deterministic = True
     torch.set_float32_matmul_precision("highest")
+    dtype = getattr(torch, args.precision)
     model, fit = closure.load_net(MODEL)
-    packaged = Closure.from_pretrained("general").cuda()
+    model = model.to(dtype=dtype)
+    packaged = Closure.from_pretrained("general").to(device="cuda", dtype=dtype)
     torch.testing.assert_close(packaged.net.state_dict(), model.state_dict(), rtol=0, atol=0)
-    original = paper.Solver(60, stencils=fit)
-    integrated = sv.Solver(60, stencils=fit)
+    original = paper.Solver(60, dtype=dtype, stencils=fit)
+    integrated = sv.Solver(60, dtype=dtype, stencils=fit)
+    saved = None if args.orders is None else {k: [] for k in ("seed", "valid", "classical", "L0")}
     report = {
         "model_sha256": hashlib.sha256((MODEL / "last.pt").read_bytes()).hexdigest(),
         "gpu": torch.cuda.get_device_name(),
         "torch": str(torch.__version__),
         "cuda": torch.version.cuda,
-        "dtype": "float32",
+        "dtype": str(dtype).removeprefix("torch."),
         "tf32": False,
         "shape": [integrated.n, integrated.n, integrated.g.nz],
         "dx_nm": 60,
@@ -211,13 +236,18 @@ def compare_fields(args):
     for group in args.groups:
         rows = []
         for sample in held(args.data, group, args.count):
-            row = evaluate(sample, original, integrated, model, packaged)
+            row = evaluate(sample, original, integrated, model, packaged, saved)
             rows.append(row)
             print(group, row["seed"], row["errors"]["L0_package"], row["relative_L2"], flush=True)
         report["groups"][group] = {**summarize(rows), "samples": rows}
         print(group, summarize(rows), flush=True)
         all_rows.extend(rows)
     report["overall"] = summarize(all_rows)
+    if saved is not None:
+        args.orders.parent.mkdir(parents=True, exist_ok=True)
+        tmp = args.orders.with_name("." + args.orders.name + ".tmp.npz")
+        np.savez_compressed(tmp, wavelengths_nm=sv.LAM, model_sha256=report["model_sha256"], **saved)
+        tmp.replace(args.orders)
     return report
 
 

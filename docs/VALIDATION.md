@@ -25,10 +25,10 @@ paper's symmetric CPML profile. This preserves the boundary tables at
 control uses the project profile for all three engines. The merged
 [TorchFDTD 209d922](https://github.com/hyoseokp/TorchFDTD/commit/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59)
 has the same tree as the tested combination of c101164 and 397b9a2.
-That tree passed 441 selected upstream tests and all 29 SPLG tests.
+That tree passed 441 selected upstream tests and all 30 SPLG tests.
 The [merged upstream CI run](https://github.com/hyoseokp/TorchFDTD/actions/runs/48987616106)
 passed 2,889 Python tests and 59 UI tests. In the CPU-only environment,
-17 SPLG tests passed and 12 tests that require CUDA were skipped.
+18 SPLG tests passed and 12 tests that require CUDA were skipped.
 The 18 Yee control rows reproduced the original losses and derivative
 comparisons.
 The CUDA reproduction uses a GeForce RTX 5080, Windows, Python 3.11,
@@ -200,6 +200,9 @@ smallest eigenvalue was 0.0136817 and the largest was 1.0000237. The
 latter exceeds one slightly and is inside the implementation's 1.001
 tolerance, which is included in the CFL check. All scales and pair
 couplings were finite. No field solves are performed by this command.
+With `--precision float64`, the [FP64 material check](validation/l0-materials-fp64-cpu.json)
+repeated the same 24,624,000 tests with double precision preprocessing
+and CNN arithmetic. The observed range was 0.013681699 to 1.000000078.
 The GPU checks below use the saved fine-grid data.
 
 ### Regenerate all 60 devices
@@ -213,7 +216,8 @@ export SPLG_ENGINE=torchfdtd
 python gen_data.py DATA train 900000 20 2
 python gen_data.py DATA gap 910000 20 2
 python gen_data.py DATA si 920000 20 2
-python validate_l0.py DATA --output l0.json
+python validate_l0.py DATA --output l0.json --orders public-fp32.npz
+python validate_l0.py DATA --precision float64 --output l0-fp64.json --orders public-fp64.npz
 ```
 
 The split called `train` here uses held-out seeds beginning at 900000.
@@ -222,6 +226,32 @@ and pass `--groups train --count 1` to the validator. It checks the seed
 sequence and model tensors, then fails on nonfinite errors or excessive
 engine or preparation differences. See also the [inverse-design
 timing](#general-dielectric-with-l0).
+
+### Coarse precision on all 60 structures
+
+The optional `--orders` archive contains the unmasked complex
+`classical` and public `L0` orders, `seed`, `wavelengths_nm`, `valid` and
+`model_sha256`. Each field has shape (60, 40, 2, 13, 13) for the full study.
+[FP32](validation/general-l0-rtx5080.json) and
+[FP64](validation/general-l0-fp64-rtx5080.json) use the same checkpoint,
+fixed complex64 Richardson target and original voxel samples. FP64 promotes
+those inputs and computes the material, CNN, fields and DFT in double.
+The stored fine references and training weights retain their original
+precision.
+
+| Quantity | Classical | L0 |
+| --- | ---: | ---: |
+| Largest relative B vs C field difference, FP32 | 0 | 0 |
+| Largest relative B vs C field difference, FP64 | 1.58e−15 | 1.59e−15 |
+| Median relative FP32 vs FP64 field difference, C | 6.15e−6 | 5.25e−6 |
+| Largest relative FP32 vs FP64 field difference, C | 8.23e−4 | 8.72e−4 |
+| Largest change in mean error on one device, percentage points | 0.00118 | 0.000596 |
+
+The field comparison takes one relative L2 norm over **all** the complex
+orders on each device before applying frequency or propagation masks.
+Both precisions improved 59/60 device means with L0. Seed 910013,
+a tapered lattice, gave the largest FP32 vs FP64 differences for both
+methods. The original and integrated engines agreed on this case too.
 
 ### Independent grating comparison with RCWA
 

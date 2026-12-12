@@ -303,6 +303,38 @@ def test_l0_requires_complete_held_set(monkeypatch, tmp_path):
         validate_l0.held(tmp_path, "gap", 2)
 
 
+def test_l0_double_cpu_report(tmp_path, monkeypatch, capsys):
+    """The CPU path must honor the requested arithmetic and never report field solves."""
+    import validate_l0
+
+    dst = tmp_path / "material.json"
+    command = [
+        "validate_l0.py",
+        "--cpu-materials",
+        "--precision",
+        "float64",
+        "--groups",
+        "si",
+        "--count",
+        "1",
+        "--output",
+        str(dst),
+    ]
+    monkeypatch.setattr(sys, "argv", [*command, "--orders", str(tmp_path / "unused.npz")])
+    with pytest.raises(SystemExit, match="2"):
+        validate_l0.main()
+    assert "does not produce field orders" in capsys.readouterr().err
+    assert not dst.exists()
+    monkeypatch.setattr(sys, "argv", command)
+    validate_l0.main()
+    result = json.loads(dst.read_text())
+    assert result["dtype"] == result["eigensolve_dtype"] == "float64"
+    assert result["device"] == "cpu" and result["field_solves"] == 0
+    (sample,) = result["samples"]
+    assert sample["seed"] == 920000 and sample["valid_frequencies"] == 17
+    assert 0 < sample["min_eig"] < sample["max_eig"] < sample["upper_bound"]
+
+
 def test_general_checkpoint_contract(tmp_path):
     # Deserialization only. No learned performance is measured with synthetic weights.
     from splg.general import Closure as Network
@@ -351,6 +383,7 @@ def test_paper_profile_matches_legacy_cpml():
 def test_generate_only_held_sin_stacks(tmp_path):
     """A completed strided run resumes without starting CUDA or reusing different seeds."""
     import subprocess
+
     import numpy as np
 
     for seeds in ([0, 10], [20]):
@@ -358,14 +391,14 @@ def test_generate_only_held_sin_stacks(tmp_path):
     cmd = [sys.executable, str(CODE / "gen_data_sin.py"), str(tmp_path), "0", "3", "2"]
     subprocess.run([*cmd, "--seed-stride", "10"], check=True)
     assert not (tmp_path / "meta.json").exists()
-    mismatch = subprocess.run(cmd, capture_output=True, text=True)
+    mismatch = subprocess.run(cmd, capture_output=True, text=True, check=False)
     assert mismatch.returncode != 0 and "Different seed list" in mismatch.stderr
     # Adding a shard must never relabel the old, incompatible fields.
     path = tmp_path / "meta.json"
     original = json.dumps({"plain": False, "T_fs": 130})
     path.write_text(original)
     resume = [*cmd, "--seed-stride", "10", "--plain"]
-    failed = subprocess.run(resume, capture_output=True, text=True)
+    failed = subprocess.run(resume, capture_output=True, text=True, check=False)
     assert failed.returncode != 0 and "plain in " in failed.stderr
     assert path.read_text() == original
 
@@ -385,9 +418,15 @@ def test_sin_rejects_another_fifty_wavelength_grid(tmp_path, general):
         str(output),
     ]
     if not general:
-        command = [sys.executable, str(CODE / "train_sin.py"), str(tmp_path), str(output),
-                   "--eval-only", str(CODE / "_closure_sin/closure.pt")]
-    result = subprocess.run(command, capture_output=True, text=True)
+        command = [
+            sys.executable,
+            str(CODE / "train_sin.py"),
+            str(tmp_path),
+            str(output),
+            "--eval-only",
+            str(CODE / "_closure_sin/closure.pt"),
+        ]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
     assert result.returncode != 0 and "lambdas_nm" in result.stderr
     assert "does not match the SiN evaluation schedule" in result.stderr
     assert not output.exists()
@@ -395,8 +434,8 @@ def test_sin_rejects_another_fifty_wavelength_grid(tmp_path, general):
 
 def test_sin_spectrum_with_general_checkpoint():
     """The 50 separate SiN runs use the original source, phasing and end profiles."""
-    import numpy as np
     import common as cm
+    import numpy as np
     import sin
     import yee3d_torch as yt
     from engine import paper_data
