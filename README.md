@@ -143,7 +143,7 @@ Modules in `code/general/` use the same engine selector.
 
 For the paper scripts use Python 3.10 or later, a CUDA-enabled PyTorch,
 CuPy 13, NumPy, SciPy and Matplotlib. Install the matching
-[TorchFDTD branch](https://github.com/hyoseokp/TorchFDTD/pull/4) first.
+[TorchFDTD](https://github.com/hyoseokp/TorchFDTD) (main branch) first.
 From the SPLG checkout with TorchFDTD in an adjacent folder:
 
 ```bash
@@ -159,7 +159,7 @@ scope of each option.
 
 ```bash
 cd code
-export LH_LAMBDAS_NM=$(cat lambdas50.txt)   # the 50 design wavelengths
+export LH_LAMBDAS_NM=$(cat lambdas50.txt)   # the 50 data wavelengths, 410 to 690 nm
 python test_d4.py                            # quarter solver against the full cell (agreement about 1e-15 in float64)
 python test_prep_sin.py                      # kernels against torch references
 ```
@@ -169,7 +169,7 @@ On Windows with a non-ASCII user name, NVRTC fails to decode its log from the de
 ### Pipeline
 
 ```bash
-# 1. reference data (20 and 10 nm, 51 wavelengths)
+# 1. reference data (20 and 10 nm, 50 wavelengths)
 python gen_data_sin.py DATA 0 480
 # 2. train the correction network (one GPU, or torchrun --nproc_per_node 4)
 python train_sin.py DATA RUN --iters 4000 --batch 8 --val 48 --width 64 --depth 4 --eq 0.1
@@ -207,12 +207,14 @@ The reference data and the design runs are not in this repository, except the fe
 
 ## Reproducing the figures
 
-These scripts draw the figures of the first arXiv version, which covers the SiN stacks and lenses. The scripts for the figures shown above are not in this repository.
+The figures shown above are drawn by these scripts. Inputs under `runs/` and `runs_local/` are not in this repository; they are part of the figure source data in the [Zenodo archive](https://doi.org/10.5281/zenodo.25126994).
 
 ```bash
 cd code
-for f in fig1_concept_master fig2_dispersion fig3_accuracy fig4_cost fig5_design fig6_focus fig7_layers fig8_scaling; do python $f.py; done
+for f in fig1_concept_master fig2_general fig3_general fig4_cost fig5_volumetric; do python $f.py; done
 ```
+
+The figures of the first arXiv version, which covers the SiN stacks and lenses, are drawn by `fig2_dispersion.py`, `fig3_accuracy.py`, `fig5_design.py`, `fig6_focus.py`, `fig7_layers.py` and `fig8_scaling.py`.
 
 Figures are written to `paper/manuscript/figures` from the records in [`paper/figdata`](paper/figdata), [`runs_pod`](runs_pod) and [`tmp`](tmp), each with a provenance record (`*_provenance.json`) holding the SHA-256 of the generator, the style module and every input.
 
