@@ -41,7 +41,7 @@ def example(sin=False, general=None, device=None, l0=None):
         inside = torch.zeros(90, 1, 1, device=device)
         inside[slab[0] : slab[1]] = 1
         material = net(*net.mix(rho * inside, 1.0, "SiN"), slab=slab)
-        # The engine screens coupled poles by a Ritz estimate. The pole cap of the model proves the bound.
+        # The engine screens coupled poles by a Ritz estimate. The pole cap of the model bounds the scheme.
         warnings.filterwarnings("ignore", "Coupled Lorentz CFL screened", RuntimeWarning)
     else:
         material = net(1 + (1.7**2 - 1) * rho)

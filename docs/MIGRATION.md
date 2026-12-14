@@ -5,23 +5,35 @@ The Python integration is experimental. Compare a new problem against a
 finer mesh, check reversal error on the design support, and keep the exact
 model weights and stencil calibration with the experiment.
 
+## Changes in 0.2.0
+
+* `Closure.from_pretrained("general")` now loads the general network V2,
+  one network for dielectrics with and without dispersion, at Courant
+  number 0.35. Before 0.2.0 this name loaded L0.
+* The networks of the paper keep explicit names. `"general-l0"` loads L0
+  (Courant number 0.42) and `"sin"` loads the SiN network, with unchanged
+  weights and results. A checkpoint from `code/general/train.py` loads as
+  `Closure.from_pretrained("general-l0", path=...)`.
+* `splg-fdtd` requires `torchfdtd>=1.8.0`. That release has
+  `DifferentiableSimulation(grid, operator="hodge", wave=...)` in place of
+  `torchfdtd.hodge.HodgeSimulation`, and the result of a run is
+  `sim(metric=..., poles=...)` in place of `sim.run(...)`.
+* `Material.poles` is computed from `Material.dispersion`. For V2 the
+  latter holds one strength per pole and edge.
+
 ## Install the pair
 
 Start in a clean environment with a compatible PyTorch build. The commands
-pin the first TorchFDTD main revision containing [PR #4](https://github.com/hyoseokp/TorchFDTD/pull/4),
-including the symmetric paper CPML option. The 1.5.0 and 1.6.0 tags predate
-this module. The last two Git commands select the SPLG integration from
-[PR #1](https://github.com/hyoseokp/SPLG-FDTD/pull/1). Skip those two
-commands if the SPLG checkout already includes this package.
+pin TorchFDTD 1.8.0, the first release with the Hodge module. It contains
+the common simulation entry point ([PR #12](https://github.com/hyoseokp/TorchFDTD/pull/12))
+and the transpose of the electric metric with filtered poles that the
+per-pole solver uses ([PR #13](https://github.com/hyoseokp/TorchFDTD/pull/13)).
+The 1.5.0 and 1.6.0 releases predate this module.
 
 ```bash
-git clone https://github.com/hyoseokp/TorchFDTD
-git -C TorchFDTD checkout --detach 209d9225bc32ae1c2b3e9791fa4af3c648ccaf59
 git clone https://github.com/hyoseokp/SPLG-FDTD
 cd SPLG-FDTD
-git fetch origin refs/pull/1/head
-git checkout --detach FETCH_HEAD
-python -m pip install -e ../TorchFDTD
+python -m pip install "torchfdtd==1.8.0"
 python -m pip install -e ".[test]"
 python examples/metric.py
 python examples/metric.py --general --device cpu
@@ -32,7 +44,7 @@ The SiN closure and the paper scripts require CUDA PyTorch and CuPy.
 For a CUDA 12 setup, use
 
 ```bash
-python -m pip install -e "../TorchFDTD[cuda-kernels]" -e ".[cuda,test]"
+python -m pip install "torchfdtd[cuda-kernels]==1.8.0" -e ".[cuda,test]"
 python examples/metric.py --general --device cuda
 python examples/metric.py --sin
 python -m pytest -q -s tests
@@ -43,11 +55,80 @@ The distributions are `torchfdtd` and `splg-fdtd`. The Python imports are
 or FP64 for propagation. FP16, BF16 and automatic mixed precision are
 outside the tested path.
 
-## General dielectric calculation
+## General calculation with dispersion (V2)
 
-The source tree and wheel include the [L0 model](../code/general/models/L0)
-trained for 4,000 iterations on 168 random structures. No download or
-training step is needed. The [60-device comparison](VALIDATION.md#published-general-dielectric-model)
+The source tree and wheel include the [general network V2](../code/general/models/V2),
+trained for 6,000 iterations on 2,000 random structures of two materials.
+Its checkpoint holds the pole fits of SiO₂, SiN, Al₂O₃, HfO₂ and TiO₂ on
+the 60 nm grid. A medium is a name from this list or a refractive index
+without dispersion. This example differentiates a raw exit signal with
+respect to the fraction of SiN in every fine voxel of a slab in air.
+
+```python
+import torch
+from splg import Closure
+from torchfdtd import DifferentiableSimulation
+
+net = Closure.from_pretrained("general")
+slab = (30, 60)  # voxels of the patterned layer along z
+z = torch.linspace(-1, 1, 90)
+rho = torch.zeros(1, 90, 24, 24)
+rho[:, slab[0] : slab[1]] = torch.exp(-12 * z[slab[0] : slab[1]].square())[None, :, None, None]
+rho.requires_grad_()
+eps_inf, strengths = net.mix(rho, 1.0, "SiN")  # fraction rho of SiN in a medium of index 1
+material = net(eps_inf, strengths, slab=slab)
+grid = material.grid(120, (0.52, 0.58, 0.65), source_z=7, monitor_z=23, pml=4)
+t = torch.arange(grid.steps, dtype=rho.dtype) - 32
+pulse = torch.cos(2 * torch.pi * grid.courant * grid.dx * t / 0.58) * torch.exp(-(t / 10)**2)
+sim = DifferentiableSimulation(grid, operator="hodge", wave=pulse, chunk=12)
+field = sim(metric=material.metric, poles=material.poles)
+power = field[:, :, 0].mean((-2, -1)).abs().square().mean()
+(gradient,) = torch.autograd.grad(power, rho)
+```
+
+`net(eps_inf)` alone is a volume without dispersion. The volume covers the
+whole domain. `slab=(z0, z1)` names the voxels of the patterned layer, in
+multiples of three. The interface normals then come from this layer alone,
+as in training, and the voxels outside must form laterally uniform layers
+without dispersion. Without `slab` the normals come from the whole volume.
+Keep the poles away from the absorbing layers.
+
+`material.metric` holds the octant tensors of the permittivity at infinite
+frequency. `material.dispersion.values` holds the strength of each of the
+four poles on every x, y and z edge, after the pole cap. The engine steps
+poles of one weight per edge, shared by the poles. `material.poles` returns
+that form. It exists when the dispersive voxels hold one dispersive medium,
+as above, and raises an error for two dispersive media in one volume. For
+those, `code/general/pole_solver.py` steps one strength per pole and edge
+on periodic cells with a source profile, forward and transposed:
+
+```python
+from pole_solver import PoleSolver  # code/general, CUDA
+
+solver = PoleSolver(net.w2, net.m)
+field = solver.run(material.metric.octants, profile, material.dispersion.values)
+```
+
+It uses internals of TorchFDTD 1.8.0. [`validate_v2.py`](../code/general/validate_v2.py)
+shows the complete call. The engine has no stability proof for coupled
+poles, screens them with a Ritz estimate and warns that it did. For V2
+the pole cap bounds the complete scheme (see [the validation guide](VALIDATION.md#pole-cap)).
+The engine also refuses an estimate above 0.98, and the cap allows 0.99.
+In the tests the estimate of V2 was 0.64.
+
+The pole fits cover 410 to 1700 nm, and `material.grid` rejects other
+wavelengths for a volume with dispersion. The index of the band is
+largest at its short end, so the wavelength rule λ₀/h ≥ 3.5 n uses the
+index at 410 nm. On CUDA the network runs in the precision of the input
+with the convolution settings of the process. PyTorch enables TF32
+convolutions by default. They change the orders of the held-out
+structures by up to 1e−3 of the largest order.
+
+## General dielectric calculation with L0
+
+The source tree and wheel also include the [L0 model](../code/general/models/L0)
+of the paper, trained for 4,000 iterations on 168 random structures
+without dispersion. The [60-device comparison](VALIDATION.md#published-general-dielectric-model)
 and [inverse-design benchmark](VALIDATION.md#general-dielectric-with-l0)
 use these weights. This example differentiates a raw exit signal
 with respect to every fine permittivity voxel.
@@ -55,9 +136,9 @@ with respect to every fine permittivity voxel.
 ```python
 import torch
 from splg import Closure
-from torchfdtd.hodge import HodgeSimulation
+from torchfdtd import DifferentiableSimulation
 
-net = Closure.from_pretrained("general")
+net = Closure.from_pretrained("general-l0")
 z = torch.linspace(-1, 1, 90)
 eps = (1 + 1.8 * torch.exp(-12 * z.square()))[None, :, None, None]
 eps = eps.expand(1, 90, 24, 24).clone().requires_grad_()
@@ -65,7 +146,8 @@ material = net(eps)
 grid = material.grid(120, (0.52, 0.58, 0.65), source_z=7, monitor_z=23, pml=4)
 t = torch.arange(grid.steps, dtype=eps.dtype) - 32
 pulse = torch.cos(2 * torch.pi * grid.courant * grid.dx * t / 0.58) * torch.exp(-(t / 10)**2)
-field = HodgeSimulation(grid, pulse, chunk=12).run(metric=material.metric)
+sim = DifferentiableSimulation(grid, operator="hodge", wave=pulse, chunk=12)
+field = sim(metric=material.metric)
 power = field[:, :, 0].mean((-2, -1)).abs().square().mean()
 (gradient,) = torch.autograd.grad(power, eps)
 ```
@@ -83,7 +165,7 @@ also supports an explicit file from `code/general/train.py`. A
 exercises that override.
 
 ```bash
-python examples/metric.py --general /path/to/run/last.pt
+python examples/metric.py --general-l0 /path/to/run/last.pt
 ```
 
 ### Reducing cancellation on symmetric interfaces
@@ -97,8 +179,8 @@ the following call in place of `material = net(eps)`.
 material = net(eps, preparation_dtype=torch.float64)
 ```
 
-This is opt-in on CUDA, where L0 normally uses the input precision to
-reproduce training. It is the default for L0 on CPU. The casts preserve
+This is opt-in on CUDA, where L0 and V2 normally use the input precision
+to reproduce training. It is the default for both on CPU. The casts preserve
 gradients. The extra precision needs more temporary memory. It reduced
 the largest relative order difference against full FP64 on the 60-device
 test from 8.72e−4 to 4.37e−6. See the
@@ -112,7 +194,8 @@ checkpoint raise errors.
 ```python
 import torch
 from splg import Closure
-from torchfdtd.hodge import HodgeSimulation, CUDAOptions
+from torchfdtd import DifferentiableSimulation
+from torchfdtd.hodge import CUDAOptions
 
 # Use full FP32 convolutions for gradient comparisons.
 torch.backends.cudnn.allow_tf32 = False
@@ -123,8 +206,8 @@ material = net(rho)
 grid = material.grid(256, (0.52, 0.58, 0.65))
 t = torch.arange(grid.steps, device=rho.device, dtype=rho.dtype) - 32
 wave = torch.cos(2 * torch.pi * grid.courant * grid.dx * t / 0.58) * torch.exp(-(t / 10)**2)
-sim = HodgeSimulation(grid, wave, engine="cuda", chunk=12)
-field = sim.run(metric=material.metric, poles=material.poles)
+sim = DifferentiableSimulation(grid, operator="hodge", wave=wave, engine="cuda", chunk=12)
+field = sim(metric=material.metric, poles=material.poles)
 power = field[:, :, 0].mean((-2, -1)).abs().square().mean()
 gradient, = torch.autograd.grad(power, rho)
 ```
@@ -140,7 +223,7 @@ For this **specific 360 nm stack** and padding, replace the run above by
 
 ```python
 options = CUDAOptions(reverse=(11, 41), trace="device", graph=True, active=(14, 28))
-field = sim.run(metric=material.metric, poles=material.poles, cuda=options)
+field = sim(metric=material.metric, poles=material.poles, cuda=options)
 ```
 
 This reconstructs an interior, recording three planes per face. Optimize
@@ -154,7 +237,7 @@ The example disables TF32 for the network. These are process settings.
 The library leaves them to the caller. For a small gradient, compare
 with a checkpointed run and repeat in FP64 before choosing a storage mode.
 Use `trace="cpu"` or multiple segments without graph replay to reduce
-device record storage. Inspect [the engine notes](https://github.com/hyoseokp/TorchFDTD/blob/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59/docs/HODGE.md)
+device record storage. Inspect [the engine notes](https://github.com/hyoseokp/TorchFDTD/blob/v1.8.0/docs/HODGE.md)
 for units, memory formulas, CFL checks and unsupported combinations.
 
 ## Input conventions
@@ -162,8 +245,10 @@ for units, memory formulas, CFL checks and unsupported combinations.
 | Entry point | Input and weights | Geometry |
 | --- | --- | --- |
 | `Closure()` | Relative permittivity, no learned parameters | Entire 20 nm voxel volume, including padding. Three voxels along each axis form a 60 nm cell. |
-| `Closure.from_pretrained("general")` | Bundled `code/general/models/L0/last.pt`. Input is relative permittivity. | Same as classical with at least 15 fine voxels per lateral axis for the CNN padding. |
-| `Closure.from_pretrained("general", path="run/last.pt")` | Override L0 with a general checkpoint containing `net`, `args` and `stencils`. | Same as L0. Use the supplied general 0.42 pair and a standard network. |
+| `Closure.from_pretrained("general")` | Bundled `code/general/models/V2/last.pt`. Inputs are the permittivity at infinite frequency and, with dispersion, the strengths of four poles per voxel (`net.mix`). | Same as classical with at least 15 fine voxels per lateral axis for the CNN padding. `slab=(z0, z1)` for a patterned layer between uniform layers. |
+| `Closure.from_pretrained("general", path="run/last.pt")` | Override V2 with a checkpoint of the same kind, containing `net`, `args`, `stencils` and `fits`. | Same as V2, with the general 0.35 pair. |
+| `Closure.from_pretrained("general-l0")` | Bundled `code/general/models/L0/last.pt`. Input is relative permittivity. | Same as classical with at least 15 fine voxels per lateral axis for the CNN padding. |
+| `Closure.from_pretrained("general-l0", path="run/last.pt")` | Override L0 with a checkpoint from `code/general/train.py` containing `net`, `args` and `stencils`. | Same as L0. Use the supplied general 0.42 pair and a standard network. |
 | `Closure.from_pretrained("sin")` | The bundled `code/_closure_sin/closure.pt`. Input is a SiN fraction from zero to one in silica. | Supply the stack alone. The wrapper adds 18 coarse planes of silica below, 10 of silica above and 18 of air. |
 
 Volumes use (batch,z,y,x), with each spatial count divisible by three.
@@ -179,7 +264,7 @@ unless you specify a profile. Both use the shared CPML implementation.
 The SiN model uses its own
 dispersion fit and two lossless Lorentz poles for 400–700 nm. General
 dielectrics use the dimensionless band λ₀/h ≥ max(410/60,3.5 n) and
-1 ≤ n ≤ 3.5. The DFT is complex (batch,frequency,2,ny,nx) on Ex and Ey
+1 ≤ n ≤ 3.5, for L0 at Courant number 0.42 and for V2 at 0.35. The DFT is complex (batch,frequency,2,ny,nx) on Ex and Ey
 edges, with a positive exponential and time integration in fs.
 
 An explicit path takes precedence. A missing file, incompatible parameters
@@ -195,7 +280,7 @@ so use a separate output directory to train a new model.
 
 | Earlier call | Current route |
 | --- | --- |
-| `cuda_yee.CudaYee`, `run_planes`, `run_edges` | In paper scripts use `from engine import cu`. New programs should prefer `HodgeSimulation.run`. |
+| `cuda_yee.CudaYee`, `run_planes`, `run_edges` | In paper scripts use `from engine import cu`. New programs should prefer `DifferentiableSimulation(grid, operator="hodge", ...)`. |
 | `general.solver.Solver` | Same constructor. Propagation, source profiles, Bloch rotation, transverse damping and adjoint come from `torchfdtd.hodge.profiles.ProfiledCUDA`. |
 | `prep_cuda`, `general/closure.py`, SiN training class | Existing script imports are retained. Shared model and preparation code ships inside `splg`. |
 | `train_sin.py`, `train_tio2.py`, `train3d.py`, `train_closure.py` | Original CLIs. They use the selected engine for field solves and adjoints. Earlier nondispersive scripts retain their original grid adapter and independent power-iteration checks. |
@@ -219,6 +304,10 @@ SPLG_ENGINE=torchfdtd python test_general.py
 SPLG_ENGINE=reference python test_general.py
 ```
 
+The paper scripts were validated with TorchFDTD 209d922. With 1.8.0 the
+quarter-lens and strip scripts (`d4_yee.py`, `dist_yee.py`) run only with
+`SPLG_ENGINE=reference`. See [engine versions](VALIDATION.md#engine-versions).
+
 For PowerShell set `$env:SPLG_ENGINE = "reference"` before the command
 and `Remove-Item Env:SPLG_ENGINE` to restore the default. A missing
 engine or unrecognized option raises an error. The installed `splg`
@@ -235,7 +324,7 @@ Do not use the 60 nm SiN checkpoint for a different material or voxel size.
 
 ## Evaluating L0 on the dispersive SiN stacks
 
-The general model has no Lorentz poles. The transfer experiment assigns
+L0 has no Lorentz poles. The transfer experiment assigns
 the SiN permittivity at one wavelength and reads only that DFT channel.
 It repeats this process at all 50 wavelengths. The SiN-specific
 model includes the pole dynamics and evaluates the whole
