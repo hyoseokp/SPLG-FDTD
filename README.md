@@ -50,12 +50,12 @@ Mean error of the transmitted diffraction orders of **V2**, 30 structures per se
 
 | test set | classical 60 nm | PEDS 60 nm | **learned 60 nm (V2)** | 20 nm grid |
 |---|---|---|---|---|
-| unseen structures, with and without dispersion | 21.1 % | 9.1 % | **3.3 %** | 5.0 % |
-| indices left out of the training (2.2 to 2.5) | 81.6 % | 14.1 % | **5.4 %** | 10.6 % |
-| silicon (index 3.48) | 116 % | 24.5 % | **10.7 %** | 12.3 % |
-| indices from 3.0 to 3.6 | 121 % | 23.6 % | **11.6 %** | 15.7 % |
+| unseen structures, with and without dispersion | 14.4 % | 9.1 % | **3.3 %** | 5.0 % |
+| indices left out of the training (2.2 to 2.5) | 35.5 % | 14.1 % | **5.4 %** | 10.6 % |
+| silicon (index 3.48) | 55.3 % | 24.5 % | **10.7 %** | 12.3 % |
+| indices from 3.0 to 3.6 | 64.0 % | 23.6 % | **11.6 %** | 15.7 % |
 
-On 48 unseen SiN/silica stacks the error of V2 is 4.9 % (classical 60 nm 17.7 %, 20 nm grid 9.9 %). PEDS was trained on the same structures. The classical column is the input model of V2: subpixel-smoothed octant tensors and averaged pole strengths, without the correction. It omits the congruence with which the classical model of the paper rescales the tensors to the smoothed permittivity of every edge, so the classical columns of the two tables cannot be compared. Indices above 3.5 lie outside the envelope of the stencils, and the package rejects them.
+On 48 unseen SiN/silica stacks the error of V2 is 4.9 % (classical 60 nm 14.6 %, 20 nm grid 9.9 %). PEDS was trained on the same structures. The classical column is the classical model of the paper at the time step of V2: subpixel-smoothed octant tensors, rescaled by a congruence to the smoothed permittivity of every edge, with averaged pole strengths. The input of V2 is the same model without the congruence (`splg.dispersive.classical`); its errors on the four sets are 21.1 %, 81.6 %, 116 % and 121 %. Indices above 3.5 lie outside the envelope of the stencils, and the package rejects them.
 
 The package regenerates these orders: on one RTX 3060 the errors of the first three sets come out as 3.33 %, 5.41 % and 10.68 %, and as 11.4 % on the 25 structures of the fourth set with indices up to 3.5 ([record](docs/validation/general-v2-held-all-rtx3060.json)).
 
