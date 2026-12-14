@@ -36,6 +36,27 @@ PyTorch 2.11.0+cu128, CUDA 12.8 and CuPy 13.6. One GPU was available.
 The [method and calibration](https://github.com/hyoseokp/TorchFDTD/blob/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59/docs/HODGE.md)
 follow [Park & Park, Methods and Supplementary Notes 1–5](https://arxiv.org/pdf/2612.15160v2).
 
+### Engine versions
+
+From `splg` 0.2.0 the package, its tests and the example use
+[TorchFDTD 1.8.0](https://github.com/hyoseokp/TorchFDTD/tree/v1.8.0)
+(e1d143a). The section on the [general network V2](#general-network-with-dispersion-v2)
+was measured with it. All other tables of this guide were measured at
+209d922 and were not repeated. With 1.8.0 on one RTX 3060:
+
+* `python -m pytest -q tests` passes (49 tests with CUDA).
+* `test_general.py`, `test_bloch.py`, `test_waveguide.py` and
+  `test_sin_coarse.py` run and print the values quoted under
+  [Research script checks](#research-script-checks).
+* `validate_physics.py`, `benchmark_engines.py`, `validate_yee_adjoint.py`
+  and `profile_bandwidth.py` call `HodgeSimulation`, which 1.8.0 replaced
+  by `DifferentiableSimulation`. They need TorchFDTD 209d922.
+* `test_d4.py` and the strip runs of `test_dist.py` fail with
+  `SPLG_ENGINE=torchfdtd`: `d4_yee.py` and `dist_yee.py` were written
+  for the graph replay and the two ghost rows of 209d922. Both pass in
+  FP64 with `SPLG_ENGINE=reference`. Use 209d922 or the reference
+  engine for the quarter-lens and strip workflows.
+
 ## Same operator
 
 Errors are relative L2 unless specified. Zero means the norm of the
@@ -154,7 +175,7 @@ disabled. The same model is used for all 60 structures.
 The maximum measured relative L2 difference in the complex diffraction
 orders between the original and integrated solvers was zero, for both
 classical and learned inputs. Rebuilding the learned input independently
-with `Closure.from_pretrained("general")` also gave zero difference in the
+with `Closure.from_pretrained("general-l0")` also gave zero difference in the
 octants and orders. This checks all returned orders before masking. For a
 separate check through the public simulation and gradients see
 [Same operator](#same-operator).
@@ -527,7 +548,7 @@ done
 
 ### Transfer to dispersive SiN stacks
 
-The general network sees a different real permittivity at each wavelength.
+L0 sees a different real permittivity at each wavelength.
 It runs 50 independent nondispersive problems. The SiN network corrects
 the octants and the Lorentz coupling weights for a single broadband
 simulation. The two classical baselines differ accordingly. All four
@@ -558,6 +579,131 @@ Use the [SiN evaluation commands](MIGRATION.md#evaluating-l0-on-the-dispersive-s
 with `HELD 240 3 1 --seed-stride 10`, `--val 3` and
 `3 1 --batch-wavelengths 2` for these three devices. The full validation
 split contains 48 devices.
+
+## General network with dispersion (V2)
+
+This section belongs to `splg` 0.2.0 and TorchFDTD 1.8.0. The
+[V2 checkpoint](../code/general/models/V2) has SHA-256
+`866a2f04b77be2d2259262bcc1b8f41d7b7c256757a326774634524af3c23fa2`.
+All runs used one GeForce RTX 3060, Windows, Python 3.10,
+PyTorch 2.10.0+cu126 and CuPy 13.6 in FP32 unless stated.
+
+### Held-out structures against their stored orders
+
+After training, the network was evaluated on 120 structures that it had
+not seen: random two-material patterns with a 1.8 µm period and a 1.2 µm
+thickness on silica, at normal incidence for 100 fs, with 40 wavelengths
+from 410 to 1700 nm, two polarizations and 13 × 13 transmitted orders.
+[`general-v2-held-orders.npz`](validation/general-v2-held-orders.npz)
+(421 kB) holds the orders of the learned 60 nm solve from that evaluation
+for four of these structures. The geometry follows from the seed.
+
+```bash
+cd code/general
+python validate_v2.py --output held-v2.json
+```
+
+The script rebuilds each structure with `Closure.from_pretrained("general")`,
+propagates it with the per-pole solver and compares all stored orders. The
+difference is the largest absolute difference divided by the largest stored
+order. The [record](validation/general-v2-held-rtx3060.json) has both
+convolution settings.
+
+| Set | Seed | Media | Error of the stored orders | Difference, TF32 convolutions | Difference, IEEE convolutions |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Unseen structures | 900000 | air and SiN | 8.39% | 1.13e−4 | 4.41e−4 |
+| Unseen structures | 900007 | SiO₂ and HfO₂ | 2.47% | 9.00e−5 | 3.12e−4 |
+| Indices left out of the training | 901000 | 1.444 and 2.435 | 3.99% | 3.10e−4 | 9.40e−4 |
+| Silicon | 902000 | air and 3.48 | 21.36% | 1.32e−3 | 1.19e−3 |
+
+The agreement is 9.0e−5 to 1.3e−3. It does not reach the 1e−5 expected
+of an FP32 solve repeated with identical material tensors. What we know
+about the difference:
+
+* On the same RTX 3060, the evaluation code that wrote the stored orders
+  (not in this repository) and the package gave identical octants, pole
+  strengths and orders on six structures. The difference was zero, so
+  the package is not its source.
+* The stored orders were computed on another GPU model with TF32
+  convolutions, the CUDA default of PyTorch. The orders are sensitive to
+  the rounding of the convolutions at this level: on the RTX 3060,
+  switching TF32 off changed the four sets of orders by 2.8e−4 to 9.9e−4.
+* Forming the classical input in FP64 did not reduce the difference.
+
+We attribute the difference to convolution rounding that depends on the
+GPU model. We did not confirm this on the GPU model of the stored orders.
+The automated test `test_held_out_orders` accepts 5e−3.
+
+For the error against the references the difference is small. We
+regenerated all held-out structures inside the envelope of the stencils
+and scored them against the Richardson references of the evaluation,
+with the mask of the stored errors (orders with a transverse wavenumber
+below 0.98 of the free-space one, valid wavelengths of each structure).
+The references are not in this repository, so the
+[record](validation/general-v2-held-all-rtx3060.json) documents this run
+and cannot be regenerated from the repository alone.
+
+| Held-out set | Structures | Regenerated error | Stored error | Median difference of the orders | Worst |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Unseen structures in the training distribution | 30 | 3.334% | 3.332% | 1.5e−4 | 4.8e−4 |
+| Indices left out of the training, 2.2 to 2.5 | 30 | 5.410% | 5.406% | 2.8e−4 | 8.0e−4 |
+| Silicon, index 3.48 | 30 | 10.679% | 10.669% | 6.5e−4 | 1.9e−3 |
+| Indices from 3.0 to 3.5 | 25 | 11.42% | 11.40% | 8.4e−4 | 4.5e−3 |
+
+The fourth set of the evaluation has 30 structures with indices up to
+3.6 and a stored error of 11.55%. The package rejects the five of them
+above 3.5 (seeds 903001, 903003, 903010, 903022 and 903029), where the
+stencils are not calibrated.
+
+### Pole cap
+
+`splg.poles.Cap` scales the pole strengths of every edge after the
+network. With *L* = 4/Δ*t*², *F* the largest symbol of the stencil of
+*K*, *a*₀ the bound of the scheme without poles, *m*₁ the ℓ¹ norm of the
+coupling stencil *M* and τ = 0.99:
+
+* λ<sub>o</sub> is the smallest of the Gershgorin row bound, the trace and 1 for every octant tensor.
+* *d*<sub>e</sub> is the mean of λ<sub>o</sub> over the octants at edge *e* plus (*F* − 1) times the mean of their diagonal entries along the edge, and at most *F*.
+* *c*<sub>e</sub> = *d*<sub>e</sub>τ*F*/(τ*F* − *a*₀*d*<sub>e</sub>) and *r*<sub>e</sub> = *m*₁ Σ<sub>g</sub> |*M*<sub>eg</sub>| *c*<sub>g</sub>.
+* σ<sub>e</sub> = Σ<sub>q</sub> *s*<sub>qe</sub>/(τ*L* − ω<sub>q</sub>²), and *s*<sub>qe</sub> is divided by max(1, *r*<sub>e</sub>σ<sub>e</sub>).
+
+The statement is Δ*t*²λ<sub>max</sub>/4 ≤ τ for the complete operator
+with its poles, for any octant tensors with eigenvalues in (0, 1] and
+any nonnegative strengths. Absorbing layers are outside the statement.
+On the 60 nm grid *F* = 1.931, *a*₀ = 0.679, *m*₁ = 1.012 and
+*L* = 32.65. This guide gives the statement and numerical checks, not
+its derivation.
+
+The checks use the engine's Ritz estimate of the complete operator
+(`torchfdtd.hodge.stability.pole_ratio`), which does not use the cap.
+A random block pattern of a dispersive medium in air gave, in FP64:
+
+| Medium | Output of V2 | Strengths × 8, no cap | Strengths × 8, capped |
+| --- | ---: | ---: | ---: |
+| SiN | 0.643 | 1.63 | 0.72 |
+| TiO₂ | 0.641 | 1.54 | 0.71 |
+
+With 64 times the strengths of SiN the estimate was 10.5 without the
+cap and 0.72 with it. In the material test of a SiN pattern the largest
+load *r*<sub>e</sub>σ<sub>e</sub> of the network output was 0.76, so the
+cap left it unchanged. The octant eigenvalues of that test were between
+0.12 and 1 + 1e−6 in FP32.
+
+### Package checks
+
+| Check | Result |
+| --- | ---: |
+| Octants and pole strengths of a uniform medium against the medium itself, FP64 | below 1e−10 |
+| Octants and strengths, CPU vs CUDA with IEEE convolutions, FP32 | 2.8e−7 |
+| Density derivative on CPU in FP64 against a central difference | 6.7e−10 |
+| Per-pole solver vs the engine's shared-weight poles, field, FP32 and FP64 | 1.1e−7 and 2.5e−14 |
+| Same runs, density gradient | 4.8e−6 and 3.3e−15 |
+| Per-pole solver with two dispersive media, transposed run against a central difference, FP64 | 4.6e−10 |
+
+`python -m pytest -q tests` passed 49 tests with CUDA. Without CUDA 28
+passed and 21 were skipped. A wheel built from this tree installed into
+a separate environment with `torchfdtd` 1.8.0 from PyPI, loaded the
+three bundled models and ran `examples/metric.py` on CPU and CUDA.
 
 ## Scattering and mesh refinement
 
@@ -855,7 +1001,7 @@ SPLG_ENGINE=torchfdtd python gen_data.py tiny-general train 3 1 1
 for mode in reference torchfdtd; do
   SPLG_ENGINE=$mode python train.py tiny-general "general-$mode" --iters 1 --batch 1 --every 1 --seed 0
 done
-python ../../examples/metric.py --general general-torchfdtd/last.pt
+python ../../examples/metric.py --general-l0 general-torchfdtd/last.pt
 python test_general.py
 python test_bloch.py
 python test_waveguide.py
@@ -872,7 +1018,7 @@ done
 * For the general pipeline we generated one 10/20 nm shard (seed 3)
   and used the same example for a single gradient update on both engines.
   All eleven saved parameter tensors matched. Reloading the new
-  `last.pt` through `Closure.from_pretrained("general", path=...)` gave
+  `last.pt` through `Closure.from_pretrained("general-l0", path=...)` gave
   finite fields and a nonzero finite permittivity gradient. This checks
   the training and loading path only. All general-model accuracy estimates
   use the independently published L0 checkpoint.

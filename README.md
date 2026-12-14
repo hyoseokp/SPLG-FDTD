@@ -10,25 +10,63 @@ The code and data of the paper are archived on Zenodo ([doi:10.5281/zenodo.25126
 ## Experimental TorchFDTD integration
 
 The default training and D4 lens workflows now use TorchFDTD for the
-Maxwell steps and discrete adjoint. The Python package `splg` builds
-the material. Use `Closure.from_pretrained("general")` for the published
-[L0 dielectric CNN](code/general/models/L0) on CPU or CUDA, or
-`Closure.from_pretrained("sin")` for the SiN model on CUDA. Both models
+Maxwell steps and discrete adjoint. The Python package `splg` (0.2.0)
+builds the material. `Closure.from_pretrained("general")` loads the
+[general network V2](code/general/models/V2), one network for dielectrics
+with and without dispersion, on CPU or CUDA. The two networks of the paper
+keep explicit names: `Closure.from_pretrained("general-l0")` for the
+[L0 dielectric CNN](code/general/models/L0) on CPU or CUDA and
+`Closure.from_pretrained("sin")` for the SiN model on CUDA. All three
 ship with the package. `Closure()` builds classical octants without a
 network. The original solvers are retained for comparison.
 
 * [Install the two packages and migrate a study](docs/MIGRATION.md)
 * [Run an end-to-end density gradient](examples/metric.py)
+* [Regenerate held-out structures of the general network V2](docs/VALIDATION.md#general-network-with-dispersion-v2)
 * [Check L0 materials on CPU without generating reference fields](docs/VALIDATION.md#verify-the-materials-on-cpu-without-reference-files)
 * [Reproduce the L0 result on 60 held-out structures](docs/VALIDATION.md#published-general-dielectric-model)
 * [Check numerical parity, convergence and matched GPU costs](docs/VALIDATION.md)
 
+## General network with dispersion (V2)
+
+V2 is the second general network of this repository. It is not described
+in the paper, whose results follow in the next section and use L0.
+
+One network corrects the 60 nm grid for lossless dielectrics with and
+without dispersion. Every medium is a permittivity at infinite frequency
+plus four lossless Lorentz poles at frequencies shared by all media
+(150, 230 and 320 nm, and 40 µm). A medium without dispersion has zero
+pole strengths. The package holds fits for SiO<sub>2</sub>, SiN,
+Al<sub>2</sub>O<sub>3</sub>, HfO<sub>2</sub> and TiO<sub>2</sub> (from
+420 nm), valid from 410 to 1700 nm.
+
+* **Input.** For every 20 nm voxel the network reads the logarithm of the permittivity at infinite frequency and at 450, 650 and 1300 nm. Four equal values mean a medium without dispersion. For every node it reads the 48 entries of the classical octant tensors.
+* **Output.** For every node it gives 48 corrections of the Cholesky factors of the octant tensors, as L0 does, and 24 scales of the pole strengths. The scale of an edge is shared by its four poles, so each medium keeps the shape of its dispersion. In uniform media the corrections vanish and the scales equal 1.
+* **Stability with poles.** A cap on the pole strengths of every edge bounds the complete scheme with its Lorentz poles: Δ*t*²*λ*<sub>max</sub>/4 ≤ 0.99 for every output of the network. The statement of the paper covered the scheme without poles. The cap, its bound and the numerical checks are in the [validation guide](docs/VALIDATION.md#pole-cap).
+* **Grid.** The time step is 0.35 Δ*x*/*c* on the 60 nm grid, with the stencils of [`k0n0_60_0.35.json`](code/general/k0n0_60_0.35.json) for indices from 1 to 3.5.
+* **Training.** 2,000 random structures of two materials (30 % both without dispersion, 45 % one with dispersion, 25 % both with dispersion), 6,000 iterations of 16 structures, through all time steps of the 60 nm solver against Richardson-extrapolated references. The network has 4.7 × 10<sup>5</sup> parameters. The training code of V2 is not in this repository. The package holds the network and everything needed to use it.
+
+Mean error of the transmitted diffraction orders of **V2**, 30 structures per set, none of them used in training:
+
+| test set | classical 60 nm | PEDS 60 nm | **learned 60 nm (V2)** | 20 nm grid |
+|---|---|---|---|---|
+| unseen structures, with and without dispersion | 21.1 % | 9.1 % | **3.3 %** | 5.0 % |
+| indices left out of the training (2.2 to 2.5) | 81.6 % | 14.1 % | **5.4 %** | 10.6 % |
+| silicon (index 3.48) | 116 % | 24.5 % | **10.7 %** | 12.3 % |
+| indices from 3.0 to 3.6 | 121 % | 23.6 % | **11.6 %** | 15.7 % |
+
+On 48 unseen SiN/silica stacks the error of V2 is 4.9 % (classical 60 nm 17.7 %, 20 nm grid 9.9 %). PEDS was trained on the same structures. The classical column is the input model of V2: subpixel-smoothed octant tensors and averaged pole strengths, without the correction. It omits the congruence with which the classical model of the paper rescales the tensors to the smoothed permittivity of every edge, so the classical columns of the two tables cannot be compared. Indices above 3.5 lie outside the envelope of the stencils, and the package rejects them.
+
+The package regenerates these orders: on one RTX 3060 the errors of the first three sets come out as 3.33 %, 5.41 % and 10.68 %, and as 11.4 % on the 25 structures of the fourth set with indices up to 3.5 ([record](docs/validation/general-v2-held-all-rtx3060.json)).
+
 ## Results from the paper
 
-The numbers below describe the published experiments. The paired-engine
-measurements are reported separately in the validation guide.
+The numbers below describe the published experiments
+([arXiv:2612.15160](https://arxiv.org/abs/2612.15160)), with the L0 and
+SiN networks. The paired-engine measurements are reported separately in
+the validation guide.
 
-SPLG-FDTD is a full-wave FDTD solver on a coarse 60 nm grid. On a Yee grid the discrete curl is exact at any spacing, and the entire spatial discretization error arises in the metric (Hodge) operators. SPLG-FDTD keeps the curl and lets a convolutional network correct the electric metric through Cholesky factors. In lossless, nondispersive media the discrete Gauss laws, energy conservation, time reversibility, stability at a fixed time step and an exact discrete adjoint therefore hold for every output of the network.
+SPLG-FDTD is a full-wave FDTD solver on a coarse 60 nm grid. On a Yee grid the discrete curl is exact at any spacing, and the entire spatial discretization error arises in the metric (Hodge) operators. SPLG-FDTD keeps the curl and lets a convolutional network correct the electric metric through Cholesky factors. In lossless, nondispersive media the discrete Gauss laws, energy conservation, time reversibility, stability at a fixed time step and an exact discrete adjoint therefore hold for every output of the network. With the [general network V2](#general-network-with-dispersion-v2), a cap on the pole strengths extends the stability bound to media with lossless Lorentz poles, again for every output.
 
 The network is trained on random dielectric structures with refractive indices up to 3.0. Mean error of the transmitted diffraction orders:
 
@@ -60,7 +98,7 @@ For the lenses the network was trained on SiN stacks, including the dispersion o
 3. **Sub-cell structure through octant tensors.** Each node owns eight octant permittivity tensors (anisotropic subpixel smoothing of the 20 nm voxels inside the cell: arithmetic mean of the permittivity parallel to the interface, harmonic mean normal to it). A 3D CNN with 4.5 × 10<sup>5</sup> parameters reads the permittivity in a 4×4×4 voxel window and the 48 classical tensor entries and corrects their Cholesky factors: *T*′ = (*L* + Δ*L*)(*L* + Δ*L*)<sup>T</sup>. The correction vanishes in uniform media, and every tensor is capped at its value in vacuum.
 4. **Assembly.** *K* = *S K*<sub>0</sub> *S* + *O*, with *S* the learned diagonal and *O* the learned couplings of the octants. *K* is symmetric and positive for every output of the network, and the cap and the bounds on the two stencils keep the time step stable.
 5. **Training through the solver.** The network is trained end to end through all time steps of the 60 nm solver with the exact discrete adjoint, on 168 random structures against Richardson-extrapolated references, (4 *o*<sub>10</sub> − *o*<sub>20</sub>)/3. This takes 80 minutes on one RTX 5080.
-6. **SiN lenses.** Two Lorentz poles with a symmetric coupling stencil *M* add the dispersion of SiN and keep the medium passive. The network for the lenses is trained on 432 SiN stacks. With its stencils, too, the stability condition on *K* and *N*<sub>0</sub> is proven for every output. The proof does not include the poles, so the largest eigenvalue of the complete scheme was computed for each of the 27 lenses: Δ*t*²*λ*<sub>max</sub>/4 = 0.79, below the limit of 1. The design gradient comes from time-reversed field reconstruction, which records only the boundary planes.
+6. **SiN lenses.** Two Lorentz poles with a symmetric coupling stencil *M* add the dispersion of SiN and keep the medium passive. The network for the lenses is trained on 432 SiN stacks. With its stencils, too, the stability condition on *K* and *N*<sub>0</sub> is proven for every output. The proof does not include the poles, so the largest eigenvalue of the complete scheme was computed for each of the 27 lenses: Δ*t*²*λ*<sub>max</sub>/4 = 0.79, below the limit of 1. The design gradient comes from time-reversed field reconstruction, which records only the boundary planes. In the general network V2 a cap on the pole strengths makes the bound hold with the poles for every output.
 
 ## Figures
 
@@ -105,6 +143,7 @@ Fields above the exit plane are each solver's exit field propagated by the angul
 | [`code/field_figs/`](code/field_figs) | field snapshots and the videos in [`docs/videos/`](docs/videos) |
 | [`code/_closure_sin/`](code/_closure_sin) | trained SiN correction network (`closure.pt`) and its training arguments |
 | [`code/general/models/L0/`](code/general/models/L0) | correction network trained on the 168 random dielectric structures (`last.pt`, 4000 iterations) and its training arguments |
+| [`code/general/models/V2/`](code/general/models/V2) | general network V2 for dielectrics with and without dispersion, trained on 2,000 random structures (`last.pt`, 6000 iterations), with the pole fits of the media, the stencils and its training arguments |
 | [`paper/figdata/`](paper/figdata) | the records the figures of arXiv v1 are drawn from |
 | [`docs/figures/`](docs/figures) | rendered figures of the paper |
 
@@ -112,7 +151,7 @@ Key modules in `code/`:
 
 | module | role |
 |---|---|
-| `splg/` | importable classical, learned dielectric and SiN material constructors |
+| `splg/` | importable classical, learned dielectric (V2 and L0) and SiN material constructors |
 | `engine.py` | TorchFDTD adapter and explicit reference selector for paper scripts |
 | `cuda_yee.py` | frozen reference CUDA kernels (NVRTC via CuPy): leapfrog update with octant tensors, *K*<sub>0</sub>/*N*<sub>0</sub> stencils, Lorentz poles, CPML, discrete adjoint |
 | `train_sin.py` | the correction network (`ClosureSiN`), the classical coarse model and training through the solver |
@@ -129,6 +168,8 @@ Modules in `code/general/` use the same engine selector.
 | module | role |
 |---|---|
 | `solver.py` | solver for any lossless dielectric volume: arbitrary source profiles, Bloch-periodic or absorbing lateral faces, discrete adjoint, classical 60 nm model |
+| `pole_solver.py` | the same solver with Lorentz poles of one strength per pole and edge, for volumes with several dispersive media (periodic faces) |
+| `validate_v2.py` | regenerates four held-out structures of the general network V2 against their stored orders |
 | `closure.py` | the correction network, which reads the permittivity itself and gives zero correction in homogeneous media |
 | `structures.py`, `gen_data.py` | random structures of refractive index up to 3.6 and their 20 nm and 10 nm reference data |
 | `train.py` | training through the solver |
@@ -142,18 +183,22 @@ Modules in `code/general/` use the same engine selector.
 ## Quick start
 
 For the paper scripts use Python 3.10 or later, a CUDA-enabled PyTorch,
-CuPy 13, NumPy, SciPy and Matplotlib. Install the matching
-[TorchFDTD](https://github.com/hyoseokp/TorchFDTD) (main branch) first.
-From the SPLG checkout with TorchFDTD in an adjacent folder:
+CuPy 13, NumPy, SciPy and Matplotlib. The package needs
+[TorchFDTD](https://github.com/hyoseokp/TorchFDTD) 1.8.0. From the SPLG
+checkout:
 
 ```bash
-python -m pip install -e "../TorchFDTD[cuda-kernels]" -e ".[cuda,test]" matplotlib
+python -m pip install "torchfdtd[cuda-kernels]==1.8.0" -e ".[cuda,test]" matplotlib
 python examples/metric.py --general
+python examples/metric.py --general-l0
 python examples/metric.py --sin
 ```
 
 For the historical CUDA implementation, set `SPLG_ENGINE=reference`
-before importing a study. The default is `torchfdtd`. See
+before importing a study. The default is `torchfdtd`. With TorchFDTD
+1.8.0 the quarter-lens and strip scripts (`test_d4.py`, `test_dist.py`,
+`d4_yee.py`, `dist_yee.py`) run only with `SPLG_ENGINE=reference`
+([engine versions](docs/VALIDATION.md#engine-versions)). See
 [the migration guide](docs/MIGRATION.md) for the CPU example and the
 scope of each option.
 
