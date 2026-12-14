@@ -1,4 +1,4 @@
-"""The general model with dispersion (V2): checkpoint and bounds of every material."""
+"""The general model with dispersion (V2): checkpoint, bounds of every material, per-pole solver, held-out orders."""
 
 import hashlib
 import json
@@ -11,6 +11,7 @@ import torch
 CODE = Path(__file__).resolve().parents[1] / "code"
 sys.path.insert(0, str(CODE))
 sys.path.insert(0, str(CODE / "general"))
+import solver as sv
 from splg import Closure
 from splg.api import GENERAL_V2
 from splg.cholesky import _mat
@@ -22,6 +23,7 @@ gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA and CuPy re
 # The engine has no proof for coupled poles and screens them by a Ritz estimate. The pole cap is the proof.
 screened = pytest.mark.filterwarnings("ignore:Coupled Lorentz CFL screened:RuntimeWarning")
 DEVICES = ["cpu", pytest.param("cuda", marks=[pytest.mark.cuda, gpu])]
+Z0 = 54  # voxels of silica below and of air above the device in the study layout
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +48,7 @@ def relative(x, y):
     return ((x.detach() - y.detach()).norm() / y.detach().norm().clamp_min(1e-30)).item()
 
 
-def device_volume(net, rho, a, b, below=12, above=12):
+def device_volume(net, rho, a, b, below=Z0, above=Z0):
     """Silica, the fraction rho of medium b in medium a, air: eps_inf, pole strengths and the slab."""
     B, Z, n, _ = rho.shape
     e, p = net.mix(rho, a, b)
@@ -247,3 +249,66 @@ def test_cpu_matches_cuda(monkeypatch):
     errors += [relative(a.cpu(), b) for a, b in zip(cuda.dispersion.values, cpu.dispersion.values)]
     print("CPU vs CUDA octants and strengths", errors)
     assert max(errors) < 2e-6
+
+
+@screened
+@pytest.mark.cuda
+@gpu
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_pole_solver_matches_engine(dtype):
+    """One dispersive medium: per-pole kernels and their transpose against the engine's shared weight."""
+    from pole_solver import PoleSolver
+
+    sv.install(360, 24, 480, [530, 650, 760])
+    net = Closure.from_pretrained("general").to("cuda", dtype)
+    solver = PoleSolver(net.w2, net.m, dtype=dtype)
+    rho = blocks(21, (1, 18, 24, 24), "cuda", dtype).requires_grad_()
+
+    def material():
+        eps, s, slab = device_volume(net, rho, 1.0, "SiN")
+        return net(eps, s, slab=slab)
+
+    mat = material()
+    profile = solver.profile([(0, 0, 0.0, 1.0, 0.0)])[None]
+    expected_empty = solver.run(mat.metric.octants, profile)
+    actual = solver.run(mat.metric.octants, profile, mat.dispersion.values)
+    assert relative(actual, expected_empty) > 1e-2
+    (da,) = torch.autograd.grad(actual.abs().square().sum(), rho)
+    mat = material()
+    grid = mat.grid(solver.g.steps, (0.53, 0.65, 0.76))
+    x = torch.arange(1, grid.steps + 1, dtype=torch.double) / grid.steps
+    taper = torch.where(x < 0.6, 1.0, 0.5 * (1 + torch.cos(torch.pi * (x - 0.6) / 0.4)))
+    sim = DifferentiableSimulation(grid, operator="hodge", wave=solver.sim.wave, taper=taper, engine="cuda")
+    expected = sim(metric=mat.metric, poles=mat.poles)
+    (db,) = torch.autograd.grad(expected.abs().square().sum(), rho)
+    errors = relative(actual, expected), relative(da, db)
+    print(dtype, "per-pole solver vs engine, field and density gradient", errors)
+    assert db.norm() > 0 and max(errors) < (5e-5 if dtype == torch.float32 else 1e-11)
+
+
+@pytest.mark.cuda
+@gpu
+def test_pole_solver_two_media_derivative():
+    """Two dispersive media in double: the transposed run against a central difference."""
+    from pole_solver import PoleSolver
+
+    sv.install(240, 16, 480, [550, 700])
+    net = Closure.from_pretrained("general").to("cuda", torch.float64)
+    solver = PoleSolver(net.w2, net.m, dtype=torch.float64, chunk=8)
+    gen = torch.Generator().manual_seed(4)
+    rho = (0.2 + 0.6 * torch.rand(1, 12, 24, 24, generator=gen, dtype=torch.float64)).cuda().requires_grad_()
+    direction = torch.randn(rho.shape, generator=gen, dtype=torch.float64).cuda()
+    profile = solver.profile([(0, 0, 0.0, 0.6, 0.8), (1, 0, 0.3, 0.5, -0.2)])[None]
+
+    def objective(x):
+        eps, s, slab = device_volume(net, x, "SiO2", "HfO2")
+        material = net(eps, s, slab=slab)
+        return solver.run(material.metric.octants, profile, material.dispersion.values).abs().square().sum()
+
+    (gradient,) = torch.autograd.grad(objective(rho), rho)
+    h = 1e-6
+    with torch.no_grad():
+        difference = (objective(rho + h * direction) - objective(rho - h * direction)) / (2 * h)
+    error = abs((gradient * direction).sum().item() - difference.item()) / abs(difference.item())
+    print("per-pole solver directional derivative", error)
+    assert error < 1e-7
