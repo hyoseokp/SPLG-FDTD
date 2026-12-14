@@ -59,12 +59,12 @@ def test_bundled_general_checkpoint(tmp_path, monkeypatch):
     assert data["it"] == 4000 and data["args"] == json.loads(path.with_name("args.json").read_text())
     assert data["stencils"] == json.loads((CODE / "general/k0n0_60_0.42.json").read_text())
     monkeypatch.chdir(tmp_path)
-    net = Closure.from_pretrained("general")
-    assert net.kind == "general" and net.net.vanish and net.fit == GENERAL
+    net = Closure.from_pretrained("general-l0")
+    assert net.kind == "general-l0" and net.net.vanish and net.fit == GENERAL
     assert not net.training and all(not v.requires_grad for v in net.parameters())
     torch.testing.assert_close(net.net.state_dict(), data["net"], rtol=0, atol=0)
     with pytest.raises(FileNotFoundError, match="last.pt"):
-        Closure.from_pretrained("general", tmp_path / "last.pt")
+        Closure.from_pretrained("general-l0", tmp_path / "last.pt")
     with pytest.raises(ValueError, match="general"):
         Closure.from_pretrained("unknown")
 
@@ -171,7 +171,7 @@ def test_refit_envelope_and_held_out_dispersion():
 
 def test_l0_cpu_density_directional_derivative():
     # Stay away from the derivative kink at the vacuum cap during differencing.
-    net = Closure.from_pretrained("general").double()
+    net = Closure.from_pretrained("general-l0").double()
     gen = torch.Generator().manual_seed(2026)
     eps = 1.8 + 1.6 * torch.rand((1, 36, 18, 15), generator=gen, dtype=torch.double)
     uniform = torch.full_like(eps, 2.25)
@@ -228,7 +228,7 @@ def test_l0_paper_vs_public(dtype, monkeypatch, request):
     paper = reference.Solver(60, dtype=dtype, stencils=stencils)
     gen = torch.Generator().manual_seed(2026)
     eps = 1.8 + 2.7 * torch.rand((1, 126, 24, 24), generator=gen, dtype=dtype)
-    cpu = Closure.from_pretrained("general").to(dtype)
+    cpu = Closure.from_pretrained("general-l0").to(dtype)
     cpu_octants = cpu(eps).metric.octants
     public = cpu.cuda().requires_grad_(True)
     eps = eps.cuda().requires_grad_()
@@ -268,7 +268,7 @@ def test_l0_symmetric_lattice(monkeypatch):
     sv.install()
     eps, _, _ = structures.device(900012)
     eps = eps[None].cuda()
-    net = Closure.from_pretrained("general").cuda()
+    net = Closure.from_pretrained("general-l0").cuda()
     with torch.no_grad():
         old = reference.classical(eps, 57)
         study = sv.classical(eps, 57)
@@ -288,7 +288,7 @@ def test_l0_fp64_preparation_lattice(monkeypatch):
     sv.install()
     eps, _, _ = structures.device(910013, "gap")
     x = eps[None].cuda()
-    model = Closure.from_pretrained("general").cuda()
+    model = Closure.from_pretrained("general-l0").cuda()
     with torch.no_grad():
         inputs = reference.classical(x.double(), x.shape[1] // 3 + 1).float()
         expected = model.net(x, inputs)
@@ -304,7 +304,7 @@ def test_preparation_precision_preserves_gradient(device):
     generator = torch.Generator().manual_seed(48)
     x = 1.5 + torch.rand(1, 18, 24, 24, generator=generator)
     x = x.to(device).requires_grad_()
-    model = Closure.from_pretrained("general").to(device)
+    model = Closure.from_pretrained("general-l0").to(device)
     material = model(x, preparation_dtype=torch.float64)
     t = material.metric.octants
     assert t.dtype == x.dtype and t.device == x.device
@@ -328,7 +328,7 @@ def test_l0_cpu_symmetric_lattice():
 
     sv.install()
     eps, _, _ = structures.device(900012)
-    net = Closure.from_pretrained("general")
+    net = Closure.from_pretrained("general-l0")
     with torch.no_grad():
         single = net(eps[None]).metric.octants
         double = net.double()(eps[None].double()).metric.octants
@@ -391,7 +391,7 @@ def test_general_checkpoint_contract(tmp_path):
     data = {"net": state, "stencils": fit, "args": {"no_vanish": True}}
     path = tmp_path / "last.pt"
     torch.save(data, path)
-    net = Closure.from_pretrained("general", path)
+    net = Closure.from_pretrained("general-l0", path)
     assert not net.net.vanish and not net.training
     assert all(not v.requires_grad for v in net.parameters())
     for k, v in net.net.state_dict().items():
@@ -399,7 +399,7 @@ def test_general_checkpoint_contract(tmp_path):
     data["stencils"]["dt"] = 0.51
     torch.save(data, path)
     with pytest.raises(ValueError, match="calibration"):
-        Closure.from_pretrained("general", path)
+        Closure.from_pretrained("general-l0", path)
 
 
 def test_paper_profile_matches_legacy_cpml():

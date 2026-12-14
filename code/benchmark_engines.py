@@ -339,7 +339,7 @@ def measure_inverse(
         return 1 + torch.nn.functional.pad((2.2**2 - 1) * rho, (0, 0, 0, 0, 69, 69))
 
     def setup():
-        net = Closure.from_pretrained(model).to("cuda", dtype)
+        net = Closure.from_pretrained("general-l0" if model == "general" else model).to("cuda", dtype)
         with torch.no_grad():
             sample = net(volume(), preparation_dtype=preparation_dtype)
             grid = sample.grid(256, LAM)
