@@ -1,0 +1,14 @@
+{
+ "iters": 6000,
+ "batch": 16,
+ "lr": 0.001,
+ "every": 250,
+ "ckpt_every": 100,
+ "hours": 23.0,
+ "limit": null,
+ "held": 10,
+ "width": 64,
+ "depth": 4,
+ "structures": 2000,
+ "dt": 0.35
+}
