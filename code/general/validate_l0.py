@@ -125,7 +125,7 @@ def cpu_materials(groups, count, dtype=torch.float32):
 
     from splg.cholesky import _mat
 
-    model = Closure.from_pretrained("general").to(dtype=dtype)
+    model = Closure.from_pretrained("general-l0").to(dtype=dtype)
     rows = []
     for group in groups:
         for seed in range(FIRST[group], FIRST[group] + count):
@@ -213,7 +213,7 @@ def compare_fields(args):
     dtype = getattr(torch, args.precision)
     model, fit = closure.load_net(MODEL)
     model = model.to(dtype=dtype)
-    packaged = Closure.from_pretrained("general").to(device="cuda", dtype=dtype)
+    packaged = Closure.from_pretrained("general-l0").to(device="cuda", dtype=dtype)
     torch.testing.assert_close(packaged.net.state_dict(), model.state_dict(), rtol=0, atol=0)
     original = paper.Solver(60, dtype=dtype, stencils=fit)
     integrated = sv.Solver(60, dtype=dtype, stencils=fit)
