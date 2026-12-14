@@ -14,7 +14,8 @@ import reference_solver as reference
 import solver as sv
 from splg import Closure
 from splg.api import SIN, M
-from torchfdtd.hodge import GENERAL, HodgeSimulation, classical
+from torchfdtd import DifferentiableSimulation
+from torchfdtd.hodge import GENERAL, classical
 
 gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA and CuPy required")
 
@@ -73,8 +74,9 @@ def test_without_pretrained_weights():
     m = Closure()(eps)
     assert m.fit == GENERAL
     grid = m.grid(17, (0.55, 0.66), source_z=3, monitor_z=8, pml=2)
-    sim = HodgeSimulation(grid, torch.linspace(-1, 1, 17, dtype=eps.dtype), chunk=4)
-    (grad,) = torch.autograd.grad(sim.run(metric=m.metric).abs().square().sum(), eps)
+    wave = torch.linspace(-1, 1, 17, dtype=eps.dtype)
+    sim = DifferentiableSimulation(grid, operator="hodge", wave=wave, chunk=4)
+    (grad,) = torch.autograd.grad(sim(metric=m.metric).abs().square().sum(), eps)
     assert grad.isfinite().all() and grad.norm() > 0
     fit = json.loads((CODE / "k0n0_coarse_sin.json").read_text())["60"]
     assert (SIN.k0, SIN.n0, M) == tuple(tuple(fit[k]) for k in ("k0", "n0", "m"))
@@ -139,9 +141,9 @@ def test_sin_checkpoint(dtype):
         torch.testing.assert_close(x, y)
     b = cuda_yee.run(cy, t, W=w)
     grid = material.grid(ref.g.steps, (0.45, 0.54, 0.66))
-    sim = HodgeSimulation(grid, ref.wave, engine="cuda")
+    sim = DifferentiableSimulation(grid, operator="hodge", wave=ref.wave, engine="cuda")
     with pytest.warns(RuntimeWarning, match="Lanczos"):
-        c = sim.run(metric=material.metric, poles=material.poles)
+        c = sim(metric=material.metric, poles=material.poles)
     db, dc = [torch.autograd.grad(z.abs().square().sum(), rho)[0] for z in (b, c)]
     errors = relative(c, b), relative(dc, db)
     print(dtype, "SiN field and density VJP", errors)
@@ -179,13 +181,14 @@ def test_l0_cpu_density_directional_derivative():
         assert material.poles is None and material.shape == (5, 6, 12)
         assert relative(material.metric.octants, classical(eps)) > 1e-3
         grid = material.grid(32, (0.55, 0.66), source_z=3, monitor_z=9, pml=2)
-    sim = HodgeSimulation(grid, torch.randn(32, generator=gen, dtype=eps.dtype), chunk=8)
+    wave = torch.randn(32, generator=gen, dtype=eps.dtype)
+    sim = DifferentiableSimulation(grid, operator="hodge", wave=wave, chunk=8)
 
     head = net.net.head.weight.requires_grad_()
 
     def objective(volume, weight=head):
         mat = torch.func.functional_call(net, {"net.head.weight": weight}, (volume,))
-        y = sim.run(metric=mat.metric)
+        y = sim(metric=mat.metric)
         return y[:, :, 0].mean((-2, -1)).abs().square().mean()
 
     eps.requires_grad_()
@@ -237,8 +240,8 @@ def test_l0_paper_vs_public(dtype, monkeypatch, request):
     grid = material.grid(paper.g.steps, (0.53, 0.65, 0.76))
     x = torch.arange(1, grid.steps + 1, dtype=torch.double) / grid.steps
     taper = torch.where(x < 0.6, 1.0, 0.5 * (1 + torch.cos(torch.pi * (x - 0.6) / 0.4)))
-    sim = HodgeSimulation(grid, paper.sim.wave, taper=taper, engine="cuda")
-    actual = sim.run(metric=material.metric)
+    sim = DifferentiableSimulation(grid, operator="hodge", wave=paper.sim.wave, taper=taper, engine="cuda")
+    actual = sim(metric=material.metric)
     db, *wb = torch.autograd.grad(expected.abs().square().sum(), (eps, *legacy.parameters()))
     dc, *wc = torch.autograd.grad(actual.abs().square().sum(), (eps, *public.parameters()))
     assert len(wb) == len(wc) == 11
@@ -568,13 +571,13 @@ def test_uniform_sin_reverse_vs_checkpoint(dtype, monkeypatch):
         g = net(rho).grid(256, (0.52, 0.58, 0.65))
     t = torch.arange(g.steps, device=rho.device, dtype=dtype) - 32
     wave = torch.cos(2 * torch.pi * g.courant * g.dx * t / 0.58) * torch.exp(-((t / 10) ** 2))
-    sim = HodgeSimulation(g, wave, engine="cuda", chunk=12)
+    sim = DifferentiableSimulation(g, operator="hodge", wave=wave, engine="cuda", chunk=12)
     reverse = CUDAOptions(reverse=(11, 41), trace="device", graph=True, active=(14, 28))
 
     def solve(options):
         mat = net(rho)
         with pytest.warns(RuntimeWarning, match="Lanczos"):
-            y = sim.run(metric=mat.metric, poles=mat.poles, cuda=options)
+            y = sim(metric=mat.metric, poles=mat.poles, cuda=options)
         power = y[:, :, 0].mean((-2, -1)).abs().square().mean()
         return y.detach(), torch.autograd.grad(power, rho)[0]
 
@@ -615,9 +618,10 @@ def test_engine_strip_messages(world):
                     torch.arange(2 * p * cells * 7, dtype=torch.float64).view(2, p, cells, 7) + 10000 * i
                     for i, p in enumerate(planes)
                 )
-                local = tuple(torch.nn.functional.pad(x[..., start:stop, :], (0, 0, 2, 2)) for x in full)
+                gh = strips.GH
+                local = tuple(torch.nn.functional.pad(x[..., start:stop, :], (0, 0, gh, gh)) for x in full)
                 yield name, local
-                index = torch.arange(start - 2, stop + 2) % cells
+                index = torch.arange(start - gh, stop + gh) % cells
                 for got, source in zip(local, full):
                     assert torch.equal(got, source.index_select(-2, index))
 

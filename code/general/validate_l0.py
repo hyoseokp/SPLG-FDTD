@@ -121,8 +121,9 @@ def summarize(rows):
 @torch.no_grad()
 def cpu_materials(groups, count, dtype=torch.float32):
     """Regenerate the input geometry, admit the metric and check its spectrum independently."""
+    from types import SimpleNamespace
+
     from splg.cholesky import _mat
-    from torchfdtd.hodge import HodgeSimulation
 
     model = Closure.from_pretrained("general").to(dtype=dtype)
     rows = []
@@ -133,7 +134,7 @@ def cpu_materials(groups, count, dtype=torch.float32):
             material = model(eps[None])
             wavelengths = tuple(v / 1000 for v in sv.LAM if v >= sv.MIN_PPW * 60 * meta["n_hi"])
             grid = material.grid(1190, wavelengths)
-            sim = HodgeSimulation(grid, torch.zeros(grid.steps, dtype=eps.dtype))
+            sim = SimpleNamespace(grid=grid, device=eps.device, dtype=eps.dtype)
             scales, pairs, upper = material.metric.assemble(sim)
             if not all(torch.isfinite(v).all() for v in (*scales, pairs)):
                 raise RuntimeError(f"Nonfinite operator at seed {seed}")
