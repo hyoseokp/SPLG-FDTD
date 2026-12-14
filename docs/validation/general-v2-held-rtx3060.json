@@ -1,0 +1,86 @@
+{
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "torch": "2.10.0+cu126",
+  "cupy": "13.6.0",
+  "torchfdtd": "1.8.0",
+  "dtype": "torch.float32",
+  "checkpoint_sha256": "866a2f04b77be2d2259262bcc1b8f41d7b7c256757a326774634524af3c23fa2",
+  "fixture_sha256": "87f5c9ea9435a982b3bf93b5b92cf35bd0b5349cd97ab4693f8ceecaf0b6cdef",
+  "tolerance": 0.005,
+  "rows_tf32_convolutions": [
+    {
+      "set": "unseen structures",
+      "seed": 900000,
+      "a": 1.0,
+      "b": "SiN",
+      "stored_error": 0.08392485435534683,
+      "max_difference": 0.00011339605407556519,
+      "l2_difference": 0.00019699441327247769
+    },
+    {
+      "set": "unseen structures",
+      "seed": 900007,
+      "a": "SiO2",
+      "b": "HfO2",
+      "stored_error": 0.02472334422304162,
+      "max_difference": 9.002531442092732e-05,
+      "l2_difference": 0.00019306683680042624
+    },
+    {
+      "set": "unseen indices",
+      "seed": 901000,
+      "a": 1.444,
+      "b": 2.4351957201957704,
+      "stored_error": 0.03990333270410012,
+      "max_difference": 0.0003100470930803567,
+      "l2_difference": 0.00032201167778111994
+    },
+    {
+      "set": "silicon",
+      "seed": 902000,
+      "a": 1.0,
+      "b": 3.48,
+      "stored_error": 0.21356105103212245,
+      "max_difference": 0.0013207411393523216,
+      "l2_difference": 0.0023200134746730328
+    }
+  ],
+  "rows_ieee_convolutions": [
+    {
+      "set": "unseen structures",
+      "seed": 900000,
+      "a": 1.0,
+      "b": "SiN",
+      "stored_error": 0.08392485435534683,
+      "max_difference": 0.0004405600484460592,
+      "l2_difference": 0.0003426462644711137
+    },
+    {
+      "set": "unseen structures",
+      "seed": 900007,
+      "a": "SiO2",
+      "b": "HfO2",
+      "stored_error": 0.02472334422304162,
+      "max_difference": 0.0003117460000794381,
+      "l2_difference": 0.000495993415825069
+    },
+    {
+      "set": "unseen indices",
+      "seed": 901000,
+      "a": 1.444,
+      "b": 2.4351957201957704,
+      "stored_error": 0.03990333270410012,
+      "max_difference": 0.0009400060516782105,
+      "l2_difference": 0.0007736271363683045
+    },
+    {
+      "set": "silicon",
+      "seed": 902000,
+      "a": 1.0,
+      "b": 3.48,
+      "stored_error": 0.21356105103212245,
+      "max_difference": 0.0011892352486029267,
+      "l2_difference": 0.0024544927291572094
+    }
+  ]
+}

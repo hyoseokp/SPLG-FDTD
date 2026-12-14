@@ -312,3 +312,21 @@ def test_pole_solver_two_media_derivative():
     error = abs((gradient * direction).sum().item() - difference.item()) / abs(difference.item())
     print("per-pole solver directional derivative", error)
     assert error < 1e-7
+
+
+@pytest.mark.cuda
+@gpu
+def test_held_out_orders():
+    """Four stored held-out structures through splg and the per-pole solver.
+
+    The stored orders come from another GPU model. The network runs with TF32 convolutions, whose rounding
+    differs between GPU models and moves the orders by up to 2e-3 of the largest one (docs/VALIDATION.md).
+    """
+    import validate_v2
+
+    rows = validate_v2.held()
+    for row in rows:
+        print(row)
+    assert {row["set"] for row in rows} == {"unseen structures", "unseen indices", "silicon"}
+    assert any(row["b"] == "SiN" for row in rows) and any(row["a"] == "SiO2" for row in rows)
+    assert all(row["max_difference"] < validate_v2.TOLERANCE for row in rows)
