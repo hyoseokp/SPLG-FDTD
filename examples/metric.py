@@ -5,7 +5,7 @@ from pathlib import Path
 
 import torch
 from splg import Closure
-from torchfdtd.hodge import HodgeSimulation
+from torchfdtd import DifferentiableSimulation
 
 
 def example(sin=False, general=None, device=None):
@@ -38,8 +38,9 @@ def example(sin=False, general=None, device=None):
         grid = material.grid(120, wavelengths, source_z=7, monitor_z=23, pml=4)
     t = torch.arange(grid.steps, dtype=rho.dtype, device=device) - 32
     wave = torch.cos(2 * torch.pi * grid.courant * grid.dx * t / 0.58) * torch.exp(-((t / 10) ** 2))
-    sim = HodgeSimulation(grid, wave, engine="cuda" if device == "cuda" else "torch", chunk=12)
-    field = sim.run(metric=material.metric, poles=material.poles)
+    engine = "cuda" if device == "cuda" else "torch"
+    sim = DifferentiableSimulation(grid, operator="hodge", wave=wave, engine=engine, chunk=12)
+    field = sim(metric=material.metric, poles=material.poles)
     # Raw coherent exit signal. A transmission efficiency also needs a reference solve.
     power = field[:, :, 0].mean((-2, -1)).abs().square().mean()
     (gradient,) = torch.autograd.grad(power, rho)
