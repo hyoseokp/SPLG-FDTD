@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splg-fdtd"
-version = "0.1.0.dev0"
+version = "0.2.0"
 description = "Learned dielectric and SiN metrics for the experimental TorchFDTD Hodge engine"
 requires-python = ">=3.10"
-dependencies = ["torchfdtd", "torch>=2.4", "numpy", "scipy"]
+dependencies = ["torchfdtd>=1.8.0", "torch>=2.4", "numpy", "scipy"]
 
 [project.optional-dependencies]
 cuda = ["cupy-cuda12x>=13.6,<14"]
