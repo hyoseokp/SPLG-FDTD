@@ -7,6 +7,8 @@ Code for **"Structure-preserving learned Maxwell solvers for three-dimensional i
 
 The code and data of the paper are archived on Zenodo ([doi:10.5281/zenodo.25126994](https://doi.org/10.5281/zenodo.25126994)): this repository at tag [v1.0.0](https://github.com/hyoseokp/SPLG-FDTD/tree/v1.0.0), the reference diffraction orders, the trained networks, the lens layouts and exit fields, and the source data of the figures. To reproduce the paper, use that archive or tag. Later versions run on TorchFDTD by default; `SPLG_ENGINE=reference` selects the solver used for the paper.
 
+If you use SPLG-FDTD in research, please [cite the paper](https://arxiv.org/abs/2612.15160). If it is useful to you, a GitHub star helps other researchers find it.
+
 ## Experimental TorchFDTD integration
 
 The default training and D4 lens workflows now use TorchFDTD for the
