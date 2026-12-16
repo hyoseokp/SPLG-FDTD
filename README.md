@@ -20,6 +20,7 @@ keep explicit names: `Closure.from_pretrained("general-l0")` for the
 ship with the package. `Closure()` builds classical octants without a
 network. The original solvers are retained for comparison.
 
+* [Guide for AI agents](AGENTS.md)
 * [Install the two packages and migrate a study](docs/MIGRATION.md)
 * [Run an end-to-end density gradient](examples/metric.py)
 * [Regenerate held-out structures of the general network V2](docs/VALIDATION.md#general-network-with-dispersion-v2)
