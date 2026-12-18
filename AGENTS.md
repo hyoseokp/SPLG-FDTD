@@ -20,6 +20,7 @@ Not a fit, or check first:
 ## Install
 
 ```sh
+python -m pip install splg-fdtd                                            # the package alone, from PyPI
 git clone https://github.com/hyoseokp/SPLG-FDTD && cd SPLG-FDTD
 python -m pip install --upgrade pip                                        # the editable install needs pip 21.3 or later
 python -m pip install -e ".[test]"                                         # CPU, brings TorchFDTD 1.8.x
@@ -27,7 +28,7 @@ python -m pip install "torchfdtd[cuda-kernels]" -e ".[cuda,test]"          # CUD
 python examples/metric.py --general --device cpu                           # density gradient through the general network
 ```
 
-`splg-fdtd` accepts TorchFDTD 1.8.x (`>=1.8.0,<1.9`). Version 0.2.0 was validated with TorchFDTD 1.8.0, and the tests also pass with 1.8.2 ([engine versions](docs/VALIDATION.md#engine-versions)). `code/general/pole_solver.py` uses TorchFDTD internals and stops with an ImportError if a release lacks them.
+`splg-fdtd` accepts TorchFDTD 1.8.x (`>=1.8.0,<1.9`). Version 0.2.0 was validated with TorchFDTD 1.8.0, and the tests of 0.3.0 also pass with 1.8.2 ([engine versions](docs/VALIDATION.md#engine-versions)). `code/general/pole_solver.py` uses TorchFDTD internals and stops with an ImportError if a release lacks them.
 
 ## Choose a network
 
@@ -53,7 +54,7 @@ python examples/metric.py --general --device cpu                           # den
 
 ## Reproducing the papers
 
-The results of arXiv v1 belong to tag [v1.0.0](https://github.com/hyoseokp/SPLG-FDTD/tree/v1.0.0) and its [Zenodo archive](https://doi.org/10.5281/zenodo.25126994). The package has a version of its own, so the tag v0.2.0 is newer than v1.0.0. The scripts in `code/` use TorchFDTD by default, and `SPLG_ENGINE=reference` selects the original solver.
+The results of arXiv v1 belong to tag [v1.0.0](https://github.com/hyoseokp/SPLG-FDTD/tree/v1.0.0) and its [Zenodo archive](https://doi.org/10.5281/zenodo.25126994). The package has a version of its own, so the tags v0.2.0 and v0.3.0 are newer than v1.0.0. The scripts in `code/` use TorchFDTD by default, and `SPLG_ENGINE=reference` selects the original solver.
 
 ## Citing
 

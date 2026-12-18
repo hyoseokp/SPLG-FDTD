@@ -12,7 +12,7 @@ If you use SPLG-FDTD in research, please [cite the paper](https://arxiv.org/abs/
 ## Experimental TorchFDTD integration
 
 The default training and D4 lens workflows now use TorchFDTD for the
-Maxwell steps and discrete adjoint. The Python package `splg` (0.2.0)
+Maxwell steps and discrete adjoint. The Python package `splg` (0.3.0)
 builds the material. `Closure.from_pretrained("general")` loads the
 [general network V2](code/general/models/V2), one network for dielectrics
 with and without dispersion, on CPU or CUDA. The two networks of the paper
@@ -187,7 +187,8 @@ Modules in `code/general/` use the same engine selector.
 
 For the paper scripts use Python 3.10 or later, a CUDA-enabled PyTorch,
 CuPy 13, NumPy, SciPy and Matplotlib. The package needs
-[TorchFDTD](https://github.com/hyoseokp/TorchFDTD) 1.8.x (tested with 1.8.0 and 1.8.2). From the SPLG
+[TorchFDTD](https://github.com/hyoseokp/TorchFDTD) 1.8.x (tested with 1.8.0 and 1.8.2). The package
+alone installs from PyPI with `python -m pip install splg-fdtd`. From the SPLG
 checkout:
 
 ```bash
