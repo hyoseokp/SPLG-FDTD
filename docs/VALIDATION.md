@@ -57,6 +57,14 @@ was measured with it. All other tables of this guide were measured at
   FP64 with `SPLG_ENGINE=reference`. Use 209d922 or the reference
   engine for the quarter-lens and strip workflows.
 
+The same suite was rerun on one RTX 3060 with TorchFDTD 1.8.2 and with
+TorchFDTD main at 80ad688. 1.8.2 moves the electric transpose of
+filtered poles from the tile kernel to plane kernels (19e2e6d), and main
+also the magnetic one (5d9c130); `pole_solver.py` runs through both.
+`python -m pytest -q tests` gives the same result with all three:
+60 tests pass with CUDA, including the per-pole solver against the engine. The package
+therefore accepts TorchFDTD 1.8.x.
+
 ## Same operator
 
 Errors are relative L2 unless specified. Zero means the norm of the
