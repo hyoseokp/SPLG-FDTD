@@ -316,7 +316,7 @@ SPLG_ENGINE=torchfdtd python test_general.py
 SPLG_ENGINE=reference python test_general.py
 ```
 
-The paper scripts were validated with TorchFDTD 209d922. With 1.8.0 the
+The paper scripts were validated with TorchFDTD dd3fecc. With 1.8.0 the
 quarter-lens and strip scripts (`d4_yee.py`, `dist_yee.py`) run only with
 `SPLG_ENGINE=reference`. See [engine versions](VALIDATION.md#engine-versions).
 

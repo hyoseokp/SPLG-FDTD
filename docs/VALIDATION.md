@@ -18,13 +18,13 @@ python code/validate_yee_adjoint.py --output adjoint-yee.json
 
 Baselines are the released TorchFDTD Yee implementation at b0a6ae3
 (**A**), the SPLG CUDA solver at 6a75cfc (**B**), and TorchFDTD Hodge
-at a1b34fc (**C**) for the original measurements. The native kernels
-from A are unmodified in C. From c101164, SPLG explicitly requests the
+at a0418ae (**C**) for the original measurements. The native kernels
+from A are unmodified in C. From 719a301, SPLG explicitly requests the
 paper's symmetric CPML profile. This preserves the boundary tables at
 10, 20 and 60 nm after the tensor default changed. The Yee adjoint
 control uses the project profile for all three engines. The merged
-[TorchFDTD 209d922](https://github.com/hyoseokp/TorchFDTD/commit/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59)
-has the same tree as the tested combination of c101164 and 397b9a2.
+[TorchFDTD dd3fecc](https://github.com/hyoseokp/TorchFDTD/commit/dd3fecc0fdf6c802256a1833ff1ee243ecb95854)
+has the same tree as the tested combination of 719a301 and 397b9a2.
 That tree passed 441 selected upstream tests and all 34 SPLG tests.
 The [merged upstream CI run](https://github.com/hyoseokp/TorchFDTD/actions/runs/48987616106)
 passed 2,889 Python tests and 59 UI tests. In the CPU-only environment,
@@ -33,16 +33,16 @@ The 18 Yee control rows reproduced the original losses and derivative
 comparisons.
 The CUDA reproduction uses a GeForce RTX 5080, Windows, Python 3.11,
 PyTorch 2.11.0+cu128, CUDA 12.8 and CuPy 13.6. One GPU was available.
-The [method and calibration](https://github.com/hyoseokp/TorchFDTD/blob/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59/docs/HODGE.md)
+The [method and calibration](https://github.com/hyoseokp/TorchFDTD/blob/dd3fecc0fdf6c802256a1833ff1ee243ecb95854/docs/HODGE.md)
 follow [Park & Park, Methods and Supplementary Notes 1–5](https://arxiv.org/pdf/2612.15160v2).
 
 ### Engine versions
 
 From `splg` 0.2.0 the package, its tests and the example use
 [TorchFDTD 1.8.0](https://github.com/hyoseokp/TorchFDTD/tree/v1.8.0)
-(e1d143a). The section on the [general network V2](#general-network-with-dispersion-v2)
+(a0b3d52). The section on the [general network V2](#general-network-with-dispersion-v2)
 was measured with it. All other tables of this guide were measured at
-209d922 and were not repeated. With 1.8.0 on one RTX 3060:
+dd3fecc and were not repeated. With 1.8.0 on one RTX 3060:
 
 * `python -m pytest -q tests` passes (49 tests with CUDA).
 * `test_general.py`, `test_bloch.py`, `test_waveguide.py` and
@@ -50,17 +50,17 @@ was measured with it. All other tables of this guide were measured at
   [Research script checks](#research-script-checks).
 * `validate_physics.py`, `benchmark_engines.py`, `validate_yee_adjoint.py`
   and `profile_bandwidth.py` call `HodgeSimulation`, which 1.8.0 replaced
-  by `DifferentiableSimulation`. They need TorchFDTD 209d922.
+  by `DifferentiableSimulation`. They need TorchFDTD dd3fecc.
 * `test_d4.py` and the strip runs of `test_dist.py` fail with
   `SPLG_ENGINE=torchfdtd`: `d4_yee.py` and `dist_yee.py` were written
-  for the graph replay and the two ghost rows of 209d922. Both pass in
-  FP64 with `SPLG_ENGINE=reference`. Use 209d922 or the reference
+  for the graph replay and the two ghost rows of dd3fecc. Both pass in
+  FP64 with `SPLG_ENGINE=reference`. Use dd3fecc or the reference
   engine for the quarter-lens and strip workflows.
 
 The same suite was rerun on one RTX 3060 with TorchFDTD 1.8.2 and with
-TorchFDTD main at 80ad688. 1.8.2 moves the electric transpose of
-filtered poles from the tile kernel to plane kernels (19e2e6d), and main
-also the magnetic one (5d9c130); `pole_solver.py` runs through both.
+TorchFDTD main at e998485. 1.8.2 moves the electric transpose of
+filtered poles from the tile kernel to plane kernels (2987fab), and main
+also the magnetic one (6e5895f); `pole_solver.py` runs through both.
 `python -m pytest -q tests` gives the same result with all three:
 60 tests pass with CUDA, including the per-pole solver against the engine. The package
 therefore accepts TorchFDTD 1.8.x.
@@ -137,7 +137,7 @@ test above compares two engines with the same storage mode.
 The TorchFDTD tests additionally check the 25 taps at boundaries, phase
 speeds, positivity, staggered energy, flux divergence, reciprocal pair
 assembly, directional derivatives, coupled pole spectrum, CPML, replay
-and segmented gradients. The [long run and kernel report](https://github.com/hyoseokp/TorchFDTD/blob/209d9225bc32ae1c2b3e9791fa4af3c648ccaf59/docs/validation/hodge-rtx5080.json)
+and segmented gradients. The [long run and kernel report](https://github.com/hyoseokp/TorchFDTD/blob/dd3fecc0fdf6c802256a1833ff1ee243ecb95854/docs/validation/hodge-rtx5080.json)
 samples an undriven random positive medium every 100 steps for 60,000
 steps. The maximum norm relative to the starting field was 1.14005 in
 FP32 and 1.13769 in FP64. This test bounds observed growth. Energy
@@ -203,7 +203,7 @@ span 100.029 fs. We used the original incident profiles and normalized the
 two transverse complex amplitudes to a homogeneous silica run. The 10 and
 20 nm references use the paper's fine stencils, Courant number 0.45 and
 tangential edge averages. We regenerated them with the integrated engine
-and paper grading. The 60 nm comparison used TorchFDTD c101164.
+and paper grading. The 60 nm comparison used TorchFDTD 719a301.
 
 For each of 40 uniformly spaced frequencies spanning 410–1,700 nm, take
 the L2 norm of the difference from `(4 o10 − o20) / 3` divided by the
@@ -935,7 +935,7 @@ python code/benchmark_engines.py --inverse-only --inverse-model general --output
 ```
 
 This [second run](validation/inverse-l0-rtx5080.json) uses the released
-[L0 weights](../code/general/models/L0), TorchFDTD c101164, CUDA and
+[L0 weights](../code/general/models/L0), TorchFDTD 719a301, CUDA and
 the same 24×24×52 grid, duration, CPML and readout as the SiN timing.
 There are no poles or active-region cuts. A 360 nm design layer has
 93,312 logits. Its relative permittivity is `1 + (2.2² − 1) sigmoid(logit)`
