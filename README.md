@@ -187,11 +187,11 @@ Modules in `code/general/` use the same engine selector.
 
 For the paper scripts use Python 3.10 or later, a CUDA-enabled PyTorch,
 CuPy 13, NumPy, SciPy and Matplotlib. The package needs
-[TorchFDTD](https://github.com/hyoseokp/TorchFDTD) 1.8.0. From the SPLG
+[TorchFDTD](https://github.com/hyoseokp/TorchFDTD) 1.8.x (tested with 1.8.0 and 1.8.2). From the SPLG
 checkout:
 
 ```bash
-python -m pip install "torchfdtd[cuda-kernels]==1.8.0" -e ".[cuda,test]" matplotlib
+python -m pip install "torchfdtd[cuda-kernels]" -e ".[cuda,test]" matplotlib
 python examples/metric.py --general
 python examples/metric.py --general-l0
 python examples/metric.py --sin
@@ -199,7 +199,7 @@ python examples/metric.py --sin
 
 For the historical CUDA implementation, set `SPLG_ENGINE=reference`
 before importing a study. The default is `torchfdtd`. With TorchFDTD
-1.8.0 the quarter-lens and strip scripts (`test_d4.py`, `test_dist.py`,
+1.8 the quarter-lens and strip scripts (`test_d4.py`, `test_dist.py`,
 `d4_yee.py`, `dist_yee.py`) run only with `SPLG_ENGINE=reference`
 ([engine versions](docs/VALIDATION.md#engine-versions)). See
 [the migration guide](docs/MIGRATION.md) for the CPU example and the
