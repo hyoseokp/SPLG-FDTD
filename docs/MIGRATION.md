@@ -5,6 +5,15 @@ The Python integration is experimental. Compare a new problem against a
 finer mesh, check reversal error on the design support, and keep the exact
 model weights and stencil calibration with the experiment.
 
+## Changes in 0.3.0
+
+* `splg-fdtd` is on PyPI: `python -m pip install splg-fdtd`.
+* `splg.applicability.check_applicability` and `python -m splg.applicability`
+  check media and wavelengths against the scope of the general network V2
+  before a run.
+* The requirement is `torchfdtd>=1.8.0,<1.9`. The tests pass with TorchFDTD
+  1.8.0 and 1.8.2 ([engine versions](VALIDATION.md#engine-versions)).
+
 ## Changes in 0.2.0
 
 * `Closure.from_pretrained("general")` now loads the general network V2,
@@ -30,6 +39,9 @@ the common simulation entry point ([PR #12](https://github.com/hyoseokp/TorchFDT
 and the transpose of the electric metric with filtered poles that the
 per-pole solver uses ([PR #13](https://github.com/hyoseokp/TorchFDTD/pull/13)).
 The 1.5.0 and 1.6.0 releases predate this module.
+
+The package alone installs from PyPI with `python -m pip install splg-fdtd`.
+The examples and tests need the source tree:
 
 ```bash
 git clone https://github.com/hyoseokp/SPLG-FDTD
