@@ -42,6 +42,7 @@ def test_fitted_media_follow_their_dispersion():
         ([4.0], [1550], "INDEX_OUT_OF_RANGE"),
         ([0.2 + 3j], [1550], "ABSORBING_MEDIUM"),
         (["Si"], [1550], "UNKNOWN_MEDIUM"),
+        ([0], [1550], "INDEX_OUT_OF_RANGE"),
         ([1.45], [380], "WAVELENGTH_OUT_OF_RANGE"),
     ],
 )
@@ -50,7 +51,18 @@ def test_out_of_scope_inputs_are_named(media, waves, code):
     assert not r["applicable"] and code in codes(r)
 
 
+def test_lossless_complex_index_is_a_number():
+    assert check_applicability([1.45 + 0j], [1550])["applicable"]
+
+
+def test_named_media_use_the_discrete_pole_response():
+    # TiO2 at 517.3 nm meets 3.5 cells with the leapfrog response the grid steps (review of PR #3).
+    assert check_applicability(["TiO2"], [517.3])["applicable"]
+
+
 def test_command_line_exit_codes(capsys):
     assert main(["--media", "3.48", "--wavelengths", "1550"]) == 0
+    assert main(["--media", "1.45+0j", "--wavelengths", "1550"]) == 0
+    assert main(["--media", "0", "--wavelengths", "1550"]) == 2
     assert main(["--media", "3.48", "SiO2", "--wavelengths", "420", "700"]) == 2
     assert "INSUFFICIENT_SPATIAL_RESOLUTION" in capsys.readouterr().out
