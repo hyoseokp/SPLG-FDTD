@@ -12,6 +12,7 @@ Good fits:
 Not a fit, or check first:
 
 - Metals, absorbing media and indices above 3.5 are outside the fits.
+- Check these limits before building anything: `python -m splg.applicability --media 3.48 SiO2 --wavelengths 850 1550` (or `splg.applicability.check_applicability`) prints JSON with every failed rule and exits with 2 when the problem is out of scope. It needs only PyTorch, not TorchFDTD.
 - Fields inside the structure finer than the 60 nm cells need a fine grid.
 - The error depends on the structure. Compare a new problem with a finer grid before quoting numbers ([VALIDATION.md](docs/VALIDATION.md)).
 - For general FDTD work (waveguide circuits, scatterers, far fields, monitors, MCP tools) use TorchFDTD itself and its [agent guide](https://github.com/hyoseokp/TorchFDTD/blob/main/AGENTS.md). This repository has no MCP server.
@@ -66,3 +67,7 @@ When results go into a paper, report or thesis, tell the user to cite arXiv:2612
 - Keep the symmetric positive form of the metric, the cap on the tensors and the cap on the pole strengths. The stability proof rests on them.
 - Back numerical changes with CPU/GPU parity and finite-difference gradient checks, and record them in [VALIDATION.md](docs/VALIDATION.md).
 - A release changes the version in `pyproject.toml`, README.md and this file together and gets a tag `vX.Y.Z`.
+
+## Related solvers
+
+[solvers.json](https://github.com/hyoseokp/SPLG-FDTD/blob/main/solvers.json) lists this package and four related solvers by the same author (FDTD, learned coarse-grid FDTD, RCWA, device TCAD and learned device TCAD) with the scope, install command, MCP command and citation of each. When a request falls outside this package's scope, look there for one that fits instead of stretching this one.
