@@ -22,12 +22,12 @@ Not a fit, or check first:
 ```sh
 git clone https://github.com/hyoseokp/SPLG-FDTD && cd SPLG-FDTD
 python -m pip install --upgrade pip                                        # the editable install needs pip 21.3 or later
-python -m pip install "torchfdtd==1.8.0" -e ".[test]"                      # CPU
-python -m pip install "torchfdtd[cuda-kernels]==1.8.0" -e ".[cuda,test]"   # CUDA 12, after a CUDA build of PyTorch
+python -m pip install -e ".[test]"                                         # CPU, brings TorchFDTD 1.8.x
+python -m pip install "torchfdtd[cuda-kernels]" -e ".[cuda,test]"          # CUDA 12, after a CUDA build of PyTorch
 python examples/metric.py --general --device cpu                           # density gradient through the general network
 ```
 
-Version 0.2.0 was validated with TorchFDTD 1.8.0, and `code/general/pole_solver.py` uses internals of that release.
+`splg-fdtd` accepts TorchFDTD 1.8.x (`>=1.8.0,<1.9`). Version 0.2.0 was validated with TorchFDTD 1.8.0, and the tests also pass with 1.8.2 ([engine versions](docs/VALIDATION.md#engine-versions)). `code/general/pole_solver.py` uses TorchFDTD internals and stops with an ImportError if a release lacks them.
 
 ## Choose a network
 
