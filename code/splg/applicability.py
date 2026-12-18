@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from functools import lru_cache
 from pathlib import Path
 
@@ -21,25 +22,31 @@ MIN_WAVELENGTH_NM = {"TiO2": 420.0}
 
 @lru_cache(maxsize=1)
 def _fits():
-    """(w2, {name: (eps_inf, S)}) of the dispersive media in the bundled V2 checkpoint, in 60 nm grid units."""
+    """(dt, w2, {name: (eps_inf, S)}) of the dispersive media in the bundled V2 checkpoint, in 60 nm grid units."""
     import torch
 
     here = Path(__file__).resolve().parent
     path = here / "general_v2_weights" / "last.pt"
     if not path.is_file():  # source checkout or editable install
         path = here.parent / "general" / "models" / "V2" / "last.pt"
-    grid = torch.load(path, map_location="cpu", weights_only=True)["fits"]["grids"]["60"]
-    return tuple(grid["w2"]), {k: (v["eps_inf"], tuple(v["S"])) for k, v in grid["materials"].items()}
+    data = torch.load(path, map_location="cpu", weights_only=True)
+    grid = data["fits"]["grids"]["60"]
+    media = {k: (v["eps_inf"], tuple(v["S"])) for k, v in grid["materials"].items()}
+    return float(data["stencils"]["dt"]), tuple(grid["w2"]), media
 
 
 def refractive_index(medium, wavelength_nm):
-    """Real refractive index of a fitted medium by name, or of a constant index (a number)."""
+    """Real refractive index of a fitted medium by name, or of a constant index (a number).
+
+    A named medium gets the response of the leapfrog poles the grid steps, as in splg.dispersive.chi.
+    """
     if not isinstance(medium, str):
         return float(medium.real if isinstance(medium, complex) else medium)
-    w2, media = _fits()
+    dt, w2, media = _fits()
     eps_inf, s = media[medium]
-    w = 2 * 3.141592653589793 * DX_NM / wavelength_nm
-    return (eps_inf + sum(sq / (wq - w * w) for sq, wq in zip(s, w2))) ** 0.5
+    w = 2 * math.pi * DX_NM / wavelength_nm
+    wd2 = (2 / dt * math.sin(w * dt / 2)) ** 2
+    return (eps_inf + sum(sq / (wq - wd2) for sq, wq in zip(s, w2))) ** 0.5
 
 
 def check_applicability(media, wavelengths_nm):
@@ -56,7 +63,7 @@ def check_applicability(media, wavelengths_nm):
     def issue(code, message, **extra):
         issues.append({"code": code, "message": message, **extra})
 
-    names = set(_fits()[1]) if any(isinstance(m, str) for m in media) else set()
+    names = set(_fits()[2]) if any(isinstance(m, str) for m in media) else set()
     known = []
     for m in media:
         if isinstance(m, str) and m not in names:
@@ -64,7 +71,7 @@ def check_applicability(media, wavelengths_nm):
         elif isinstance(m, complex) and m.imag != 0:
             issue("ABSORBING_MEDIUM", f"Index {m} absorbs; metals and absorbing media are outside the fits")
         else:
-            known.append(m)
+            known.append(m.real if isinstance(m, complex) else m)
 
     low, high = WAVELENGTH_RANGE_NM
     for m in known:
@@ -73,6 +80,7 @@ def check_applicability(media, wavelengths_nm):
             issue("WAVELENGTH_OUT_OF_RANGE", f"{m}: the fits cover {floor:g} to {high:g} nm", medium=m)
         if not isinstance(m, str) and not INDEX_RANGE[0] <= float(m) <= INDEX_RANGE[1]:
             issue("INDEX_OUT_OF_RANGE", f"Index {m} is outside {INDEX_RANGE[0]:g} to {INDEX_RANGE[1]:g}", medium=m)
+    known = [m for m in known if isinstance(m, str) or float(m) > 0]  # no wavelength in a medium of index <= 0
 
     cells = None
     if known:
