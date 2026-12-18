@@ -14,7 +14,7 @@ model weights and stencil calibration with the experiment.
   (Courant number 0.42) and `"sin"` loads the SiN network, with unchanged
   weights and results. A checkpoint from `code/general/train.py` loads as
   `Closure.from_pretrained("general-l0", path=...)`.
-* `splg-fdtd` requires `torchfdtd>=1.8.0`. That release has
+* `splg-fdtd` requires `torchfdtd>=1.8.0,<1.9`. Release 1.8.0 has
   `DifferentiableSimulation(grid, operator="hodge", wave=...)` in place of
   `torchfdtd.hodge.HodgeSimulation`, and the result of a run is
   `sim(metric=..., poles=...)` in place of `sim.run(...)`.
@@ -23,8 +23,9 @@ model weights and stencil calibration with the experiment.
 
 ## Install the pair
 
-Start in a clean environment with a compatible PyTorch build. The commands
-pin TorchFDTD 1.8.0, the first release with the Hodge module. It contains
+Start in a clean environment with a compatible PyTorch build. The package
+accepts TorchFDTD 1.8.x and was tested with 1.8.0, the first release with
+the Hodge module, and 1.8.2. It contains
 the common simulation entry point ([PR #12](https://github.com/hyoseokp/TorchFDTD/pull/12))
 and the transpose of the electric metric with filtered poles that the
 per-pole solver uses ([PR #13](https://github.com/hyoseokp/TorchFDTD/pull/13)).
@@ -33,7 +34,6 @@ The 1.5.0 and 1.6.0 releases predate this module.
 ```bash
 git clone https://github.com/hyoseokp/SPLG-FDTD
 cd SPLG-FDTD
-python -m pip install "torchfdtd==1.8.0"
 python -m pip install -e ".[test]"
 python examples/metric.py
 python examples/metric.py --general --device cpu
@@ -44,7 +44,7 @@ The SiN closure and the paper scripts require CUDA PyTorch and CuPy.
 For a CUDA 12 setup, use
 
 ```bash
-python -m pip install "torchfdtd[cuda-kernels]==1.8.0" -e ".[cuda,test]"
+python -m pip install "torchfdtd[cuda-kernels]" -e ".[cuda,test]"
 python examples/metric.py --general --device cuda
 python examples/metric.py --sin
 python -m pytest -q -s tests
@@ -109,7 +109,7 @@ solver = PoleSolver(net.w2, net.m)
 field = solver.run(material.metric.octants, profile, material.dispersion.values)
 ```
 
-It uses internals of TorchFDTD 1.8.0. [`validate_v2.py`](../code/general/validate_v2.py)
+It uses internals of TorchFDTD 1.8.x (tested with 1.8.0 and 1.8.2) and stops with an ImportError if a release lacks them. [`validate_v2.py`](../code/general/validate_v2.py)
 shows the complete call. The engine has no stability proof for coupled
 poles, screens them with a Ritz estimate and warns that it did. For V2
 the pole cap bounds the complete scheme (see [the validation guide](VALIDATION.md#pole-cap)).
