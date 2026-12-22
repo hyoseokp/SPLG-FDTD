@@ -5,6 +5,12 @@ The Python integration is experimental. Compare a new problem against a
 finer mesh, check reversal error on the design support, and keep the exact
 model weights and stencil calibration with the experiment.
 
+## Changes in 0.3.1
+
+* The requirement is `torchfdtd>=1.8.0,<1.10`. The tests pass with TorchFDTD
+  1.9.0 ([engine versions](VALIDATION.md#engine-versions)). 0.3.1 is the
+  first version on PyPI.
+
 ## Changes in 0.3.0
 
 * `splg-fdtd` is on PyPI: `python -m pip install splg-fdtd`.
@@ -33,8 +39,8 @@ model weights and stencil calibration with the experiment.
 ## Install the pair
 
 Start in a clean environment with a compatible PyTorch build. The package
-accepts TorchFDTD 1.8.x and was tested with 1.8.0, the first release with
-the Hodge module, and 1.8.2. It contains
+accepts TorchFDTD 1.8 and 1.9 and was tested with 1.8.0, the first release with
+the Hodge module, 1.8.2 and 1.9.0. It contains
 the common simulation entry point ([PR #12](https://github.com/hyoseokp/TorchFDTD/pull/12))
 and the transpose of the electric metric with filtered poles that the
 per-pole solver uses ([PR #13](https://github.com/hyoseokp/TorchFDTD/pull/13)).
@@ -121,7 +127,7 @@ solver = PoleSolver(net.w2, net.m)
 field = solver.run(material.metric.octants, profile, material.dispersion.values)
 ```
 
-It uses internals of TorchFDTD 1.8.x (tested with 1.8.0 and 1.8.2) and stops with an ImportError if a release lacks them. [`validate_v2.py`](../code/general/validate_v2.py)
+It uses internals of TorchFDTD 1.8 and 1.9 (tested with 1.8.0, 1.8.2 and 1.9.0) and stops with an ImportError if a release lacks them. [`validate_v2.py`](../code/general/validate_v2.py)
 shows the complete call. The engine has no stability proof for coupled
 poles, screens them with a Ritz estimate and warns that it did. For V2
 the pole cap bounds the complete scheme (see [the validation guide](VALIDATION.md#pole-cap)).

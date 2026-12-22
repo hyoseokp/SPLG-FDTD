@@ -3,7 +3,7 @@
 TorchFDTD's Lorentz shares one weight per edge over its poles, and its profiled stepper has no poles. Several
 dispersive media in one common pole basis need a strength s_qe per pole and edge. Here the two pole kernels of
 torchfdtd.hodge._kernels are compiled a second time with the weight read per pole, and a checkpointed profiled run
-steps them, forward and transposed. The file uses TorchFDTD internals and is tested with TorchFDTD 1.8.0 and 1.8.2.
+steps them, forward and transposed. The file uses TorchFDTD internals and is tested with TorchFDTD 1.8.0, 1.8.2 and 1.9.0.
 
     net = splg.Closure.from_pretrained("general").cuda()
     s = PoleSolver(net.w2, net.m)                    # 60 nm grid, time step 0.35, periodic faces
@@ -32,7 +32,7 @@ _HELPERS = ("ade_state", "ade_delta_bar", "pole_edge", "GRID_IDX_R", "stencil(")
 if any(name not in _kernels._SRC for name in _HELPERS) or not hasattr(_Adjoint, "step"):
     from importlib.metadata import version
 
-    raise ImportError(f"pole_solver.py needs the Hodge kernel internals of TorchFDTD 1.8.x, found {version('torchfdtd')}")
+    raise ImportError(f"pole_solver.py needs the Hodge kernel internals of TorchFDTD 1.8 or 1.9, found {version('torchfdtd')}")
 
 # adef and adea of torchfdtd.hodge._kernels with one weight per edge and pole. W and dW are pole-major
 # (NQ*B,Kp,NY,N), entry [q*B + b], so that every plane-indexed helper of TorchFDTD applies unchanged.

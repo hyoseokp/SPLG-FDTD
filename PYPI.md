@@ -11,7 +11,7 @@ python -m pip install splg-fdtd                                      # CPU
 python -m pip install "torchfdtd[cuda-kernels]" "splg-fdtd[cuda]"    # CUDA 12, after a CUDA build of PyTorch
 ```
 
-The distribution is `splg-fdtd` and the import is `splg`. It needs Python 3.10 or later, PyTorch 2.4 or later and TorchFDTD 1.8.x. The three trained networks ship in the wheel.
+The distribution is `splg-fdtd` and the import is `splg`. It needs Python 3.10 or later, PyTorch 2.4 or later and TorchFDTD 1.8 or 1.9. The three trained networks ship in the wheel.
 
 ## Check the scope first
 
