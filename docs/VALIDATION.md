@@ -65,6 +65,13 @@ also the magnetic one (6e5895f); `pole_solver.py` runs through both.
 60 tests pass with CUDA, including the per-pole solver against the engine. The package
 therefore accepts TorchFDTD 1.8.x.
 
+[TorchFDTD 1.9.0](https://github.com/hyoseokp/TorchFDTD/tree/v1.9.0) (ee56985)
+advances up to four time steps per kernel launch with the same fields bit
+for bit, and the Hodge gradients with filtered poles change at rounding
+level. On one RTX 3060, `python -m pytest -q tests` again passes 60 tests
+with CUDA, including the per-pole solver against the engine. From 0.3.1
+the package accepts TorchFDTD 1.8 and 1.9.
+
 ## Same operator
 
 Errors are relative L2 unless specified. Zero means the norm of the
